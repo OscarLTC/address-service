@@ -11,7 +11,7 @@ Built from scratch in Go with no external dependencies in the core, PostgreSQL +
 - Review queue with a map, pin validation and an immutable audit trail. Verified addresses feed back into the resolver.
 - Ships as a 15.6 MB Docker image, with an OpenAPI spec, per-client API keys and `/metrics`.
 
-**Docs:** [Status and blockers](docs/estado.md) · [Runbook](docs/runbook.md) · [API (OpenAPI)](docs/openapi.yaml) · [Full plan](docs/plan.md) · [Setup](docs/SETUP.md) · [Architecture decisions](docs/adr/)
+**Docs:** [Status and blockers](docs/estado.md) · [Runbook](docs/runbook.md) · [Operators guide](docs/guia-operadores.md) · [API (OpenAPI)](docs/openapi.yaml) · [Full plan](docs/plan.md) · [Setup](docs/SETUP.md) · [Architecture decisions](docs/adr/)
 
 <sub>The detailed docs under `docs/` are written in Spanish.</sub>
 
