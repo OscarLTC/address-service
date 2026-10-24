@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -362,6 +363,10 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := operatorOf(r)
+	if err := s.checkNumber(r.Context(), id, &res); err != nil {
+		// Sin esta alerta el pin igual se valida contra la base.
+		s.logger.Error("alerta de número", "ticket", id, "error", err)
+	}
 	warnings, err := s.store.Resolve(r.Context(), id, op.Name, res)
 	var werr *ErrWarnings
 	switch {
@@ -377,6 +382,46 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 		s.logger.Info("ticket resuelto", "ticket", id, "operador", op.Name, "accion", res.Action)
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "warnings": warnings})
 	}
+}
+
+// checkNumber agrega la alerta PIN_FAR_FROM_NUMBER cuando el pin cae lejos de donde
+// los números vecinos de la calle elegida ubican el número del ticket. Solo se usa
+// una ubicación respaldada por números de la calle (punto o interpolación), con los
+// pines y ediciones guardados desde el último snapshot.
+func (s *Server) checkNumber(ctx context.Context, id int64, res *Resolution) error {
+	if res.Action != "pin" || res.StreetID == nil || res.Lat == nil || res.Lng == nil {
+		return nil
+	}
+	number, err := s.store.TicketNumber(ctx, id)
+	if err != nil || number == "" {
+		return err
+	}
+	edits, err := s.store.Edits(ctx, []int64{*res.StreetID})
+	if err != nil {
+		return err
+	}
+	e := edits[*res.StreetID]
+	if e == nil {
+		e = &StreetEdits{}
+	}
+	sg, ok := s.resolver.Suggest(int(*res.StreetID), number, e.Anchors, e.Marks)
+	if w := numberWarning(sg, ok, *res.Lat, *res.Lng); w != "" {
+		res.Warnings = append(res.Warnings, w)
+	}
+	return nil
+}
+
+// numberWarning devuelve la alerta si el pin está a más de pinFarFromNumber de la
+// sugerencia, o "" si no la hay o la sugerencia no se apoya en números de la calle.
+func numberWarning(sg resolver.Suggestion, ok bool, lat, lng float64) string {
+	if !ok || sg.Precision != resolver.AddressPoint && sg.Precision != resolver.SegmentInterpolated {
+		return ""
+	}
+	d := resolver.Distance(geo.Point{lng, lat}, geo.Point{sg.Location.Lng, sg.Location.Lat})
+	if d <= pinFarFromNumber {
+		return ""
+	}
+	return fmt.Sprintf("PIN_FAR_FROM_NUMBER (%.0f m)", d)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

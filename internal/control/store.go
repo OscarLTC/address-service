@@ -24,7 +24,13 @@ import (
 )
 
 // Umbrales de las alertas al guardar un pin (docs/plan.md, F3).
-const pinFarFromStreet = 100.0 // metros
+const (
+	pinFarFromStreet = 100.0 // metros
+	// pinFarFromNumber es la distancia entre el pin y donde los números vecinos de la
+	// calle ubican el suyo. Contra el GPS oro, la interpolación queda a 43 m o menos
+	// en el p90: a más de 150 m el pin o el número probablemente están mal.
+	pinFarFromNumber = 150.0
+)
 
 // Store accede a la base del plano de control.
 type Store struct {
@@ -257,6 +263,16 @@ type Resolution struct {
 	Note     string   `json:"note,omitempty"`
 	// Confirm acepta guardar a pesar de las alertas.
 	Confirm bool `json:"confirm,omitempty"`
+	// Warnings son las alertas que se calculan con el resolver y no con la base;
+	// se suman a las de Resolve.
+	Warnings []string `json:"-"`
+}
+
+// TicketNumber devuelve el número de puerta parseado de un ticket, o "" si no tiene.
+func (s *Store) TicketNumber(ctx context.Context, id int64) (string, error) {
+	var n string
+	err := s.db.QueryRow(ctx, `SELECT coalesce(parse->'components'->>'number','') FROM review_tickets WHERE id = $1`, id).Scan(&n)
+	return n, err
 }
 
 // ErrWarnings indica que el pin tiene alertas y no se confirmó.
@@ -295,6 +311,7 @@ func (s *Store) Resolve(ctx context.Context, id int64, actor string, r Resolutio
 		if r.Lat == nil || r.Lng == nil {
 			return nil, errors.New("el pin necesita lat y lng")
 		}
+		warnings = append(warnings, r.Warnings...)
 		if ubigeo != "" {
 			var inside bool
 			if err := tx.QueryRow(ctx, `SELECT coalesce(ST_Contains(polygon, ST_SetSRID(ST_MakePoint($2,$3),4326)), true)
