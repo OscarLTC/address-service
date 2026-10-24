@@ -1,5 +1,6 @@
 // Comando geoeval: mide en metros el error del resolver contra las filas del dataset
-// de oro que tienen coordenada, por nivel de precisión y por decisión.
+// de oro que tienen coordenada, por nivel de precisión y por decisión, y cómo se
+// reparte: aciertos por tramo de score, curva riesgo-cobertura y error por flag.
 //
 // El error se juzga con los umbrales del plan: más de 50 m es error en ADDRESS_POINT
 // y SEGMENT_INTERPOLATED, más de 150 m en STREET y más de 300 m en ZONE.
@@ -118,6 +119,7 @@ func main() {
 		e   float64
 	}
 	var worsts []worst
+	var judged []judgement
 	total := 0
 	get := func(m map[string]*bucket, k string) *bucket {
 		if m[k] == nil {
@@ -155,6 +157,9 @@ func main() {
 		get(byPrec, r.PrecisionLevel).add(e, r.PrecisionLevel)
 		get(byDecision, r.Decision).add(e, r.PrecisionLevel)
 		get(bySource, row.Source).add(e, r.PrecisionLevel)
+		if t, ok := threshold[r.PrecisionLevel]; ok {
+			judged = append(judged, judgement{r.Score, r.Decision, r.Flags, e <= t})
+		}
 		if t, ok := threshold[r.PrecisionLevel]; *split == "dev" && r.Decision == resolver.AutoAccept && ok && e > t {
 			worsts = append(worsts, worst{row, r, e})
 		}
@@ -197,6 +202,8 @@ func main() {
 	}
 	fmt.Println()
 
+	calibration(judged, total)
+
 	if *split == "dev" && *examples > 0 {
 		sort.Slice(worsts, func(i, j int) bool { return worsts[i].e > worsts[j].e })
 		fmt.Printf("## Errores en AUTO_ACCEPT en dev (%d filas)\n\n", len(worsts))
@@ -207,4 +214,89 @@ func main() {
 			fmt.Printf("- `%s` %q → %s %s (%s, %s, score %.2f) a %.0f m\n", w.row.ID, w.row.RawAddress, w.r.Canonical, w.r.PrecisionLevel, w.r.ResolutionType, w.r.Decision, w.r.Score, w.e)
 		}
 	}
+}
+
+// judgement es una fila con coordenada cuya precisión tiene umbral: ok si cae dentro.
+type judgement struct {
+	score    float64
+	decision string
+	flags    []string
+	ok       bool
+}
+
+// calibration imprime los aciertos por tramo de score y la curva riesgo-cobertura
+// por decisión. Un score calibrado acierta en la proporción que dice: 0.9 ≈ 90 %.
+// La cobertura se cuenta sobre todas las filas medidas, también las que no tienen
+// ubicación.
+func calibration(js []judgement, total int) {
+	if len(js) == 0 {
+		return
+	}
+	edges := []float64{0, 0.5, 0.7, 0.8, 0.9, 0.95, 1.0001}
+	fmt.Printf("## Calibración del score\n\nFilas con precisión juzgable: %d. Un score calibrado acierta en la proporción que indica.\n\n| Score | Filas | Score medio | Aciertos según umbral |\n|---|---:|---:|---:|\n", len(js))
+	for i := 0; i+1 < len(edges); i++ {
+		n, ok, sum := 0, 0, 0.0
+		for _, j := range js {
+			if j.score >= edges[i] && j.score < edges[i+1] {
+				n++
+				sum += j.score
+				if j.ok {
+					ok++
+				}
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		fmt.Printf("| [%.2f, %.2f) | %d | %.2f | %.1f %% |\n", edges[i], min(edges[i+1], 1), n, sum/float64(n), 100*float64(ok)/float64(n))
+	}
+
+	fmt.Printf("\n## Curva riesgo-cobertura\n\nAceptando sin revisión hasta cada decisión, sobre %d filas medidas.\n\n| Se acepta | Filas | Cobertura | Error según umbral |\n|---|---:|---:|---:|\n", total)
+	accepted := map[string]bool{}
+	for _, d := range []string{resolver.AutoAccept, resolver.AcceptFlagged, resolver.Review} {
+		accepted[d] = true
+		n, bad := 0, 0
+		for _, j := range js {
+			if accepted[j.decision] {
+				n++
+				if !j.ok {
+					bad++
+				}
+			}
+		}
+		fmt.Printf("| hasta %s | %d | %.1f %% | %.1f %% |\n", d, n, 100*float64(n)/float64(max(1, total)), 100*float64(bad)/float64(max(1, n)))
+	}
+
+	// Una fila cuenta en cada flag que trae: los flags con más error son los
+	// candidatos a mandar a revisión.
+	type tally struct{ n, bad int }
+	byFlag := map[string]*tally{}
+	for _, j := range js {
+		if j.decision != resolver.AcceptFlagged {
+			continue
+		}
+		for _, f := range j.flags {
+			if byFlag[f] == nil {
+				byFlag[f] = &tally{}
+			}
+			byFlag[f].n++
+			if !j.ok {
+				byFlag[f].bad++
+			}
+		}
+	}
+	flags := make([]string, 0, len(byFlag))
+	for f := range byFlag {
+		flags = append(flags, f)
+	}
+	sort.Slice(flags, func(a, b int) bool {
+		ta, tb := byFlag[flags[a]], byFlag[flags[b]]
+		return ta.bad > tb.bad || ta.bad == tb.bad && flags[a] < flags[b]
+	})
+	fmt.Printf("\n## Error de ACCEPT_FLAGGED por flag\n\n| Flag | Filas | Error según umbral |\n|---|---:|---:|\n")
+	for _, f := range flags {
+		t := byFlag[f]
+		fmt.Printf("| %s | %d | %.1f %% |\n", f, t.n, 100*float64(t.bad)/float64(t.n))
+	}
+	fmt.Println()
 }
