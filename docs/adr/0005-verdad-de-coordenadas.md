@@ -2,12 +2,12 @@
 
 **Estado:** propuesto
 
-**Contexto.** Para medir el error del resolver en metros hace falta saber dónde queda de verdad cada dirección. el sistema de origen no guarda coordenadas de las direcciones de los pedidos: en la muestra de producción hubo 0 de 600. Las únicas coordenadas disponibles hoy son las de OpenStreetMap, y su ruido ya está en el orden del umbral que hay que medir. Cuando OSM tiene la misma calle y el mismo número dos veces a menos de 2 km, la separación mediana es de 34 m, el 39 % supera los 50 m y el 14 % supera los 150 m. Gran parte de eso es la diferencia entre el centro del edificio y la puerta, pero también hay errores de numeración.
+**Contexto.** Para medir el error del resolver en metros hace falta saber dónde queda de verdad cada dirección. El sistema de origen no guarda coordenadas de las direcciones de los pedidos: en la muestra de producción hubo 0 de 600. Las únicas coordenadas disponibles hoy son las de OpenStreetMap, y su ruido ya está en el orden del umbral que hay que medir. Cuando OSM tiene la misma calle y el mismo número dos veces a menos de 2 km, la separación mediana es de 34 m, el 39 % supera los 50 m y el 14 % supera los 150 m. Gran parte de eso es la diferencia entre el centro del edificio y la puerta, pero también hay errores de numeración.
 
 **Decisión.**
 
 1. **Las coordenadas de OSM son "bronce".** Sirven como anclas de interpolación y como referencia de desarrollo (`cmd/geoeval`), pero no para declarar que se cumple la meta de error del MVP (1-2 % en `AUTO_ACCEPT`).
-2. **La fuente principal de verdad será el GPS de entrega de la app de entregas.** En la base de producción, la tabla de eventos de la app registra eventos de la app con latitud y longitud ("Llegada a Punto", "Entrega Exitosa"), y esos eventos se propagan al pedido, que es el que tiene la dirección.
+2. **La fuente principal de verdad será el GPS de entrega de la app de entregas.** La app de entregas registra eventos con latitud y longitud ("Llegada a Punto", "Entrega Exitosa"), y esos eventos se propagan al pedido, que es el que tiene la dirección.
 3. **Un punto GPS solo es "oro" si pasa estas validaciones:**
    - el punto de "Entrega Exitosa" está a menos de 50 m del de "Llegada a Punto" del mismo pedido;
    - cae dentro del distrito del ubigeo del pedido;

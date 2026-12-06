@@ -1,5 +1,5 @@
 // Comando gpsimport: convierte el GPS de entrega exportado con
-// private/gps_entregas.sql en un dataset de coordenadas de verdad (ADR 0005).
+// una consulta privada (no versionada) en un dataset de coordenadas de verdad (ADR 0005).
 //
 // Agrupa las entregas por dirección normalizada (match_key + ubigeo), valida cada
 // grupo con internal/truth y escribe una fila por dirección en el formato del

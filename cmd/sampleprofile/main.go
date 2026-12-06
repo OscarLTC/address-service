@@ -1,5 +1,5 @@
 // Comando sampleprofile: pasa una muestra de direcciones reales (exportada con
-// private/muestra_direcciones.sql) por el normalizador y resume cómo llegan:
+// una consulta privada, no versionada) por el normalizador y resume cómo llegan:
 // qué se parsea, qué flags aparecen y si la ubicación detectada coincide con el
 // ubigeo que ya tiene el sistema de origen.
 //

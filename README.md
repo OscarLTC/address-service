@@ -78,7 +78,6 @@ cmd/osmfetch/            downloads raw OpenStreetMap data (Overpass API)
 cmd/goldengen/           generates district boundaries and the golden set from OSM
 cmd/goldeneval/          evaluates the normalizer against the golden set
 cmd/sampleprofile/       profiles a real sample (data/private) with the normalizer; output is not versioned
-private/            sample query, labelling sheet and golden-set importer for the private sample
 internal/txt/            text utilities (accents, keys, simple phonetics)
 internal/catalog/        ubigeo catalog and lookup by name
 internal/normalizer/     normalization pipeline and location detection
@@ -111,10 +110,10 @@ docs/                    plan, setup guide and ADRs
 
 - **Done — normalization.** Cleanup, tokenization, position-aware abbreviations, and parsing of street, number, block/lot, interior, neighborhood and reference. Department/province/district detection with precedence and ambiguity rules, zone coverage, `/v1/normalize`.
 - **Done — golden sets.** Lima and Callao district boundaries from OSM. A street golden set (`golden_v1.csv`, 2,463 rows) and a block/lot golden set with real OSM neighborhoods and informal settlements (`golden_mzlt_v1.csv`, 1,014 rows), with a frozen test split and an evaluator. With `normalizer/0.8.0`, G1 reaches 99.2% on test, with 0 wrong ubigeos and 100% idempotence. **This is not real-world accuracy**: the noise is synthetic (see `goldenset/README.md`).
-- **Done — first real sample.** 600 real addresses from a partner's operation, kept in `data/private/` and not versioned. Using the location fields, the ubigeo matches the source system in 99.3% of cases. Findings in `las notas privadas de la muestra`.
+- **Done — first real sample.** 600 real addresses from a partner's operation, kept in `data/private/` and not versioned. Using the location fields, the ubigeo matches the source system in 99.3% of cases.
 - **Done — real labelled set.** 200 real addresses labelled by an LLM and reviewed by Claude following `docs/convenciones-etiquetado.md`, without a full human review. On them, G1 reaches **75.6% on test** (45 rows never used for tuning) and 96.3% on dev, with 0 wrong ubigeos.
 - **Done — Phase 2 v0.** PostGIS schema, a snapshot with 30,870 OSM streets (same-name streets within a district kept apart) and 16k anchors, an in-memory resolver (~33 µs per address) and `POST /v1/geocode`. Against OSM points on test, AUTO_ACCEPT covers 8% with 4.5% error (more than 50 m), and 45% goes to review. OSM is not enough as ground truth (ADR 0005): the 1–2% target will be measured against validated delivery GPS.
 - **Done — platform and Phase 3 v0.** `/v1/geocode/batch` (1,000 addresses in ~22 ms), API keys with per-client limits, `/metrics`, asynchronous events without address data, a 15.6 MB Docker image and OpenAPI v0. PostGIS streets with stable ids. An admin with a prioritized queue, a map, pin validation, immutable observations and auditing. Verified addresses flow back into the snapshot and resolve on their own.
-- **Next.** Run `private/gps_entregas.sql` in production and measure against delivery GPS (ADR 0005). Resolve the 16 open labelling questions. Get a second real sample to measure without overfitting. Add `number` and `reference` fields to `/v1/normalize`. Ingest streets into the data model (Phase 2).
+- **Next.** Measure against delivery GPS (ADR 0005). Resolve the 16 open labelling questions. Get a second real sample to measure without overfitting. Add `number` and `reference` fields to `/v1/normalize`. Ingest streets into the data model (Phase 2).
 - **Catalog.** National coverage (INEI 2022, 1,891 districts). District 1,892, created later, is missing: add it to `ubigeos_seed.json` and run `make catalog`. Only `LIMA_METRO` is active in `data/config/zones.json`.
 - **Repeated names across the country** (Miraflores, San Miguel, Surco...). If exactly one falls inside an active zone, that one is chosen and flagged with `DISTRICT_BY_ACTIVE_ZONE`. Activating more zones can make names that resolve today ambiguous.
