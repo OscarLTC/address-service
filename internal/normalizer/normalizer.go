@@ -5,6 +5,7 @@ package normalizer
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"addrsvc/internal/catalog"
@@ -174,6 +175,16 @@ func (n *Normalizer) Normalize(req Request) Result {
 	if !req.StreetOnly {
 		suffix, rest = n.scanSuffix(tokens, sepBefore)
 	}
+	// "... miraflroes lima": la provincia se reconoce y la palabra anterior es un
+	// distrito de esa provincia con un error de tipeo.
+	if len(suffix) == 1 && suffix[0].lk.IsProvince && len(rest) >= 2 {
+		if e := n.cat.TypoDistrict(rest[len(rest)-1], suffix[0].key); e != nil {
+			k := txt.Key(e.District)
+			suffix = append([]nameMatch{{key: k, lk: n.cat.Lookup(k)}}, suffix...)
+			rest = rest[:len(rest)-1]
+			flags.add("DISTRICT_TYPO")
+		}
+	}
 	sres := n.resolveNames(suffix, areaContext{province: txt.Key(req.Province), department: txt.Key(req.Department)})
 	switch {
 	case len(suffix) == 0:
@@ -194,11 +205,30 @@ func (n *Normalizer) Normalize(req Request) Result {
 		suffix, sres = nil, suffixResult{}
 	default:
 		tokens = rest
+		// "Av. Larco 770, San Isidro, Miraflores": otro distrito justo antes del
+		// que se tomó, separado por coma. No se sabe cuál es: va a revisión.
+		if len(rest) > 1 && sepBefore[len(rest)] {
+			if prev, _ := n.scanSuffix(rest, sepBefore); len(prev) > 0 && !prev[0].lk.IsProvince && !prev[0].lk.IsDepartment &&
+				len(suffix) > 0 && prev[0].key != suffix[0].key && !n.nestsIn(prev[0], suffix[0].key) {
+				flags.add("DISTRICT_CONFLICT")
+			}
+		}
 	}
 
 	res.Location = n.locate(req, sres, flags)
+	tokens = n.dropLeadingNoise(tokens, flags)
+	tokens = n.numberFirst(tokens, flags)
 	n.parse(tokens, &res, flags)
 	n.applyNumberField(req.Number, &res, flags)
+	// "515-525": dos puertas del mismo lado unidas por guion son un rango, no una
+	// puerta y su interior ("285 303" sí es puerta e interior).
+	for _, m := range reRange.FindAllStringSubmatch(req.Address, -1) {
+		a, _ := strconv.Atoi(m[1])
+		b, _ := strconv.Atoi(m[2])
+		if m[1] == res.Components.Number && b > a && b-a <= 20 && (b-a)%2 == 0 {
+			flags.add("NUMBER_RANGE")
+		}
+	}
 	if ref := txt.Collapse(rePunct.ReplaceAllString(txt.Fold(req.Reference, true), " ")); ref != "" {
 		refs = append(refs, ref)
 	}
@@ -232,6 +262,9 @@ func (n *Normalizer) stripTail(tokens []string, sepBefore []bool, flags *flagSet
 			// "..., Lima 20": distrito postal antiguo.
 			flags.add("POSTAL_CODE_IN_TEXT")
 			tokens = tokens[:len(tokens)-1]
+		case foreignCountries[last] && sepBefore[len(tokens)-1]:
+			// "..., Santiago, Chile": otro país. No se adivina una dirección peruana.
+			flags.add("FOREIGN_COUNTRY")
 		case reUbigeo.MatchString(last) && n.cat.ByCode(last) != nil:
 			flags.add("UBIGEO_IN_TEXT")
 		case rePostal.MatchString(last) && hasNumberBefore(tokens[:len(tokens)-1]):
@@ -243,6 +276,10 @@ func (n *Normalizer) stripTail(tokens []string, sepBefore []bool, flags *flagSet
 	}
 	return tokens
 }
+
+// foreignCountries son países que aparecen al final de direcciones mal cargadas.
+var foreignCountries = map[string]bool{"CHILE": true, "ARGENTINA": true, "BOLIVIA": true, "ECUADOR": true, "COLOMBIA": true,
+	"BRASIL": true, "BRAZIL": true, "VENEZUELA": true, "ESPANA": true, "MEXICO": true, "USA": true, "EEUU": true, "URUGUAY": true, "PARAGUAY": true}
 
 func hasNumberBefore(tokens []string) bool {
 	for _, t := range tokens {
@@ -431,6 +468,62 @@ func (n *Normalizer) floorFirst(s string) string {
 	rewrite(reFloorOrd, func(w string) string { return n.lex.ordinals[w] })
 	return s
 }
+
+// dropLeadingNoise quita palabras cortas antes del tipo de vía al inicio ("ola es
+// x ca Dos de Mayo 494"): hasta tres palabras de tres letras o menos ("Juan José
+// Calle" es un nombre), sin
+// dígitos, conectores ni marcadores ("Urb. G Av. Central" no es ruido). "C" no
+// cuenta como tipo: es ambigua.
+func (n *Normalizer) dropLeadingNoise(tokens []string, flags *flagSet) []string {
+	for i := 1; i <= 3 && i < len(tokens)-1; i++ {
+		prev := tokens[i-1]
+		if _, isType := n.lex.streetType[txt.NoEnye(prev)]; isType || len(prev) > 3 || anyDigit([]string{prev}) || nameConnectors[prev] ||
+			n.isUrb(prev) || n.isUnit(prev) || n.isStructural(prev) {
+			return tokens
+		}
+		if _, ok := n.lex.streetType[txt.NoEnye(tokens[i])]; ok && tokens[i] != "C" {
+			flags.add("NOISE_PREFIX_REMOVED")
+			return tokens[i:]
+		}
+	}
+	return tokens
+}
+
+// numberFirst pasa el número de puerta escrito antes de la vía ("770 Larco",
+// "494 2 de Mayo") detrás del nombre, antes del interior si lo hay. No toca
+// nombres que empiezan con número ("28 de Julio 1088") ni manzanas ("12 Mz A").
+func (n *Normalizer) numberFirst(tokens []string, flags *flagSet) []string {
+	if len(tokens) < 2 || !reDigits.MatchString(tokens[0]) {
+		return tokens
+	}
+	next := tokens[1]
+	if next == "DE" || next == "DEL" || n.isStructural(next) || n.isUnit(next) || reDigits.MatchString(next) && (len(tokens) < 3 || tokens[2] != "DE") {
+		return tokens
+	}
+	// Otro número suelto más adelante (fuera de un nombre como "2 de Mayo") ya es
+	// la puerta: el primero no se mueve.
+	for i := 1; i < len(tokens); i++ {
+		if reDigits.MatchString(tokens[i]) && !(i+1 < len(tokens) && tokens[i+1] == "DE") {
+			return tokens
+		}
+	}
+	end := len(tokens)
+	for i := 1; i < len(tokens); i++ {
+		if n.isUnit(tokens[i]) || n.isStructural(tokens[i]) {
+			end = i
+			break
+		}
+	}
+	out := append([]string{}, tokens[1:end]...)
+	out = append(out, tokens[0])
+	out = append(out, tokens[end:]...)
+	flags.add("NUMBER_BEFORE_STREET")
+	return out
+}
+
+var reRange = regexp.MustCompile(`(?:^|\s)(\d{2,5})\s*-\s*(\d{2,5})(?:\s|,|$)`)
+
+var reDigits = regexp.MustCompile(`^\d{1,5}$`)
 
 // dedupeRepeat quita una copia repetida de la dirección al final del texto, aunque
 // la copia venga truncada ("Mz K3 Lote 9 Sector X Mz K3 Lote 9 Sector").
@@ -813,6 +906,7 @@ func (n *Normalizer) splitStreet(street []string, res *Result, flags *flagSet) {
 			c.Number = street[last-1]
 			c.Interior = street[last]
 			flags.add("INTERIOR_FROM_BARE_NUMBER")
+
 			name, trailing = street[:last-1], street[last+1:]
 		} else if last > 0 {
 			c.Number = street[last]
@@ -867,6 +961,10 @@ func (n *Normalizer) finish(res *Result, flags *flagSet) {
 			res.Components.StreetType, res.Components.StreetName = "MALECON", rest
 			flags.add("STREET_TYPE_FROM_NAME")
 		}
+	}
+	// "077O": una O pegada al número suele ser un cero mal escrito.
+	if n := res.Components.Number; len(n) > 1 && strings.HasSuffix(n, "O") && reDigits.MatchString(n[:len(n)-1]) {
+		flags.add("NUMBER_SUSPICIOUS")
 	}
 	c := res.Components
 	if c.Number == "" && c.Block == "" && c.Lot == "" {

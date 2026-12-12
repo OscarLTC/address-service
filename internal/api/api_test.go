@@ -153,3 +153,51 @@ func TestReadyAndMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestResponseFormats(t *testing.T) {
+	srv := testServer(t, Config{MaxBatch: 10})
+	body := `{"external_id":"P-1","address":"Av. Las Palmeras 120 dpto 302","district":"Lince"}`
+
+	var rep ReportResult
+	r := post(t, srv.URL+"/v1/geocode?format=report", body, nil)
+	if err := json.NewDecoder(r.Body).Decode(&rep); err != nil {
+		t.Fatal(err)
+	}
+	n := rep.Normalized
+	if rep.Status != StatusMatch || rep.ExternalID != "P-1" || n.StreetType != "AVENIDA" || n.StreetName != "Las Palmeras" ||
+		n.HouseNumber == nil || *n.HouseNumber != "120" || n.Unit == nil || *n.Unit != "302" || n.Ubigeo != "150116" {
+		t.Fatalf("report: %+v", rep)
+	}
+	if n.FullAddress != "Av. Las Palmeras 120, Lince, Lima, Perú" || rep.Geocoding.Latitude == nil || rep.Error != nil {
+		t.Fatalf("report: dirección %q, geocodificación %+v, error %+v", n.FullAddress, rep.Geocoding, rep.Error)
+	}
+
+	var simple SimpleResult
+	r = post(t, srv.URL+"/v1/geocode?format=simple", body, nil)
+	if err := json.NewDecoder(r.Body).Decode(&simple); err != nil {
+		t.Fatal(err)
+	}
+	if simple.Status != StatusMatch || simple.Latitude == nil || simple.Address != n.FullAddress {
+		t.Fatalf("simple: %+v", simple)
+	}
+
+	// Sin número no se adivina: hay que preguntar.
+	r = post(t, srv.URL+"/v1/geocode?format=report", `{"address":"Av. Las Palmeras","district":"Lince"}`, nil)
+	if err := json.NewDecoder(r.Body).Decode(&rep); err != nil {
+		t.Fatal(err)
+	}
+	if rep.Status != StatusClarify {
+		t.Fatalf("sin número: estado %s", rep.Status)
+	}
+
+	if r := post(t, srv.URL+"/v1/geocode?format=xml", body, nil); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("formato desconocido: código %d", r.StatusCode)
+	}
+
+	// El lote respeta el formato en cada línea.
+	r = post(t, srv.URL+"/v1/geocode/batch?format=simple", `{"items":[`+body+`]}`, nil)
+	line, _ := bufio.NewReader(r.Body).ReadString('\n')
+	if err := json.Unmarshal([]byte(line), &simple); err != nil || simple.ExternalID != "P-1" || simple.Status != StatusMatch {
+		t.Fatalf("lote simple: %q %v", line, err)
+	}
+}

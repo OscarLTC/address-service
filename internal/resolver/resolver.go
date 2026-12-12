@@ -37,19 +37,23 @@ const (
 
 // Result es la respuesta del resolver.
 type Result struct {
-	Status         string            `json:"status"` // RESOLVED | REVIEW_REQUIRED | UNRESOLVED | OUT_OF_SCOPE
-	Decision       string            `json:"decision"`
-	Ubigeo         string            `json:"ubigeo,omitempty"`
-	StreetID       int               `json:"street_id,omitempty"`
-	Canonical      string            `json:"canonical_address,omitempty"`
-	Location       *Point            `json:"location,omitempty"`
-	PrecisionLevel string            `json:"precision_level,omitempty"`
-	Score          float64           `json:"score"`
-	ResolutionType string            `json:"resolution_type,omitempty"`
-	Flags          []string          `json:"flags"`
-	Candidates     []Candidate       `json:"candidates,omitempty"`
-	Normalized     normalizer.Result `json:"normalized"`
-	Reason         string            `json:"reason,omitempty"`
+	Status         string   `json:"status"` // RESOLVED | REVIEW_REQUIRED | UNRESOLVED | OUT_OF_SCOPE
+	Decision       string   `json:"decision"`
+	Ubigeo         string   `json:"ubigeo,omitempty"`
+	StreetID       int      `json:"street_id,omitempty"`
+	Canonical      string   `json:"canonical_address,omitempty"`
+	Location       *Point   `json:"location,omitempty"`
+	PrecisionLevel string   `json:"precision_level,omitempty"`
+	Score          float64  `json:"score"`
+	ResolutionType string   `json:"resolution_type,omitempty"`
+	Flags          []string `json:"flags"`
+	// Source dice de dónde sale la coordenada: CATASTRO_MUNICIPAL, GPS_ENTREGA,
+	// OPERADOR u OSM (puntos de dirección), MIXED si se interpoló entre fuentes,
+	// BLOCK_MODEL, STREET, AREA o DISTRICT.
+	Source     string            `json:"source,omitempty"`
+	Candidates []Candidate       `json:"candidates,omitempty"`
+	Normalized normalizer.Result `json:"normalized"`
+	Reason     string            `json:"reason,omitempty"`
 }
 
 // Point es una coordenada en la respuesta.
@@ -74,6 +78,8 @@ type districtIndex struct {
 	byPhon      map[string][]*snapshot.Street
 	byToken     map[string][]*snapshot.Street
 	areas       map[string]*snapshot.Area
+	// all son las calles del distrito, para la búsqueda con errores de tipeo.
+	all []*snapshot.Street
 }
 
 // Resolver es seguro para uso concurrente: no muta estado después de New.
@@ -120,6 +126,7 @@ func New(norm *normalizer.Normalizer, snap *snapshot.Snapshot, centroids map[str
 			}
 		}
 		d.byPhon[s.Phonetic] = append(d.byPhon[s.Phonetic], s)
+		d.all = append(d.all, s)
 		for _, t := range strings.Fields(s.Key) {
 			if len(t) >= 3 && !stopword[t] {
 				d.byToken[t] = append(d.byToken[t], s)
@@ -146,6 +153,9 @@ func (r *Resolver) Geocode(req normalizer.Request) Result {
 	c := n.Components
 
 	switch {
+	case hasFlag(n.Flags, "FOREIGN_COUNTRY"):
+		res.Status, res.Decision, res.Reason = "OUT_OF_SCOPE", Reject, "dirección de otro país"
+		return res
 	case n.Location.Ubigeo == "":
 		res.Status, res.Decision, res.Reason = "REVIEW_REQUIRED", Review, "sin distrito"
 		return res
@@ -158,6 +168,10 @@ func (r *Resolver) Geocode(req normalizer.Request) Result {
 	// Dirección ya verificada por un operador o por GPS de entrega: es la respuesta.
 	if v := r.verified[snapshot.AddressKeyHash(n.MatchKey, n.Location.Ubigeo)]; v != nil && n.MatchKey != "" {
 		res.Location, res.PrecisionLevel, res.ResolutionType = toPoint(v.Point), AddressPoint, "VERIFIED"
+		res.Source = "OPERADOR"
+		if v.Method == "gps_entrega" {
+			res.Source = "GPS_ENTREGA"
+		}
 		res.Score, res.Decision, res.Status = 1, AutoAccept, "RESOLVED"
 		res.Canonical = n.Normalized
 		res.Flags = append(res.Flags, "VERIFIED_"+strings.ToUpper(v.Method))
@@ -172,7 +186,7 @@ func (r *Resolver) Geocode(req normalizer.Request) Result {
 			if a := d.areas[areaKey(c.Urbanization)]; a != nil && c.Urbanization != "" {
 				near = &a.Point
 			}
-			best, loc, ambiguous, how := pick(cands, c.Number, near, r.hints)
+			best, loc, ambiguous, how := pick(cands, c.Number, near, r.hints, onlyTitles(c.StreetName))
 			res.StreetID, res.Score, res.ResolutionType = best.street.ID, best.score, best.match
 			res.Canonical = strings.TrimSpace(best.street.Type + " " + best.street.Name)
 			for i, cd := range cands {
@@ -182,6 +196,14 @@ func (r *Resolver) Geocode(req normalizer.Request) Result {
 				res.Candidates = append(res.Candidates, Candidate{StreetID: cd.street.ID, Name: strings.TrimSpace(cd.street.Type + " " + cd.street.Name), Score: round(cd.score), Match: cd.match})
 			}
 			res.Location, res.PrecisionLevel = toPoint(loc.point), loc.precision
+			res.Source = loc.source
+			switch {
+			case res.Source != "":
+			case loc.note == "BLOCK_RANGE" || loc.note == "BLOCK_SEQUENCE_FAR" || loc.note == "PARALLEL_BLOCKS":
+				res.Source = "BLOCK_MODEL"
+			default:
+				res.Source = "STREET"
+			}
 			if c.Number != "" && c.Number != "S/N" {
 				res.Canonical += " " + c.Number
 			}
@@ -209,6 +231,7 @@ func (r *Resolver) Geocode(req normalizer.Request) Result {
 	if c.Urbanization != "" && d != nil {
 		if a := d.areas[areaKey(c.Urbanization)]; a != nil {
 			res.Location, res.PrecisionLevel, res.ResolutionType = toPoint(a.Point), Zone, "AREA_MATCH"
+			res.Source = "AREA"
 			res.Score = 0.7
 			res.Decision = AcceptFlagged
 			if c.StreetName != "" { // la calle no se encontró: la zona sola no basta
@@ -220,7 +243,7 @@ func (r *Resolver) Geocode(req normalizer.Request) Result {
 	}
 
 	if p, ok := r.centroids[n.Location.Ubigeo]; ok {
-		res.Location, res.PrecisionLevel, res.ResolutionType = toPoint(p), District, "DISTRICT_CENTROID"
+		res.Location, res.PrecisionLevel, res.ResolutionType, res.Source = toPoint(p), District, "DISTRICT_CENTROID", "DISTRICT"
 	}
 	res.Decision, res.Status, res.Reason = Review, "REVIEW_REQUIRED", "sin calle ni zona en el índice"
 	return res
@@ -246,6 +269,12 @@ func (r *Resolver) candidates(d *districtIndex, typ, name string) []candidate {
 	}
 	for _, s := range d.byKey[key] {
 		add(s, 1.0, "EXACT")
+	}
+	// "Dos de Mayo" y "2 de Mayo" son el mismo nombre.
+	if alt := numeralKey(key); alt != key {
+		for _, s := range d.byKey[alt] {
+			add(s, 1.0, "EXACT")
+		}
 	}
 	// Alias promovido por operadores, o grafía de OSM del mismo nombre: tan
 	// confiable como el nombre canónico.
@@ -281,6 +310,16 @@ func (r *Resolver) candidates(d *districtIndex, typ, name string) []candidate {
 			}
 		}
 	}
+	if len(best) == 0 {
+		// Error de tipeo en una palabra ("LACRO" por "LARCO", "ALCANFRES"): no
+		// comparte ninguna palabra exacta con la calle, así que se compara palabra
+		// por palabra con todas las calles del distrito.
+		for _, s := range d.all {
+			if edits, ok := typoMatch(key, s.Key); ok {
+				add(s, typoScore-0.01*float64(edits), "TYPO")
+			}
+		}
+	}
 	out := make([]candidate, 0, len(best))
 	for _, c := range best {
 		out = append(out, c)
@@ -292,6 +331,86 @@ func (r *Resolver) candidates(d *districtIndex, typ, name string) []candidate {
 		return len(out[i].street.Anchors) > len(out[j].street.Anchors)
 	})
 	return out
+}
+
+func hasFlag(flags []string, f string) bool {
+	for _, x := range flags {
+		if x == f {
+			return true
+		}
+	}
+	return false
+}
+
+// numerals son los números que aparecen escritos en letras en nombres de calles
+// (fechas: "Dos de Mayo", "Veintiocho de Julio").
+var numerals = map[string]string{"UNO": "1", "PRIMERO": "1", "DOS": "2", "TRES": "3", "CUATRO": "4", "CINCO": "5", "SEIS": "6",
+	"SIETE": "7", "OCHO": "8", "NUEVE": "9", "DIEZ": "10", "ONCE": "11", "DOCE": "12", "TRECE": "13", "CATORCE": "14",
+	"QUINCE": "15", "DIECISEIS": "16", "DIECISIETE": "17", "DIECIOCHO": "18", "DIECINUEVE": "19", "VEINTE": "20",
+	"VEINTIUNO": "21", "VEINTIDOS": "22", "VEINTITRES": "23", "VEINTICUATRO": "24", "VEINTICINCO": "25",
+	"VEINTISEIS": "26", "VEINTISIETE": "27", "VEINTIOCHO": "28", "VEINTINUEVE": "29", "TREINTA": "30"}
+
+// numeralKey cambia un número escrito en letras al inicio de la clave por cifras,
+// solo si le sigue "DE" (una fecha): "DOS DE MAYO" -> "2 DE MAYO".
+func numeralKey(key string) string {
+	w := strings.Fields(key)
+	if len(w) >= 3 && w[1] == "DE" {
+		if d, ok := numerals[w[0]]; ok {
+			w[0] = d
+			return strings.Join(w, " ")
+		}
+	}
+	return key
+}
+
+// titleWords son títulos que no identifican una calle por sí solos.
+var titleWords = map[string]bool{"GENERAL": true, "CORONEL": true, "MARISCAL": true, "CAPITAN": true, "COMANDANTE": true,
+	"TENIENTE": true, "ALMIRANTE": true, "CONTRALMIRANTE": true, "SARGENTO": true, "MAYOR": true, "CABO": true, "DOCTOR": true,
+	"INGENIERO": true, "PRESIDENTE": true, "SAN": true, "SANTA": true, "SANTO": true, "MONSENOR": true, "PADRE": true}
+
+// onlyTitles indica si el nombre escrito no tiene más que títulos y conectores.
+func onlyTitles(name string) bool {
+	for _, w := range strings.Fields(txt.Key(name)) {
+		if !titleWords[w] && !typoStop[w] {
+			return false
+		}
+	}
+	return true
+}
+
+// typoScore es el puntaje de una calle encontrada con errores de tipeo: alcanza para
+// aceptar con marca si es la única, nunca para AUTO_ACCEPT.
+const typoScore = 0.86
+
+var typoStop = map[string]bool{"DE": true, "DEL": true, "LA": true, "LAS": true, "LOS": true, "EL": true, "Y": true}
+
+// typoMatch indica si cada palabra significativa de query está en name con a lo
+// más un error, contando una transposición
+// como un error, y devuelve el total de errores. Hace falta al menos un error y
+// al menos una palabra de 4 letras.
+func typoMatch(query, name string) (int, bool) {
+	nw := strings.Fields(name)
+	total, long := 0, false
+	for _, q := range strings.Fields(query) {
+		if typoStop[q] || len(q) < 3 {
+			continue
+		}
+		if len(q) >= 4 {
+			long = true
+		}
+		allowed := 1 // con dos, "BARRANQUILLA" daba "BARRANQUITA"
+		bestD := allowed + 1
+		for _, w := range nw {
+			if d := txt.EditDistance(q, w); d < bestD {
+				bestD = d
+			}
+		}
+		if bestD > allowed || (bestD > 0 && len(q) < 4) {
+			return 0, false
+		}
+		total += bestD
+	}
+	return total, long && total > 0
 }
 
 // partialScore es el puntaje de una calle cuyo nombre contiene al buscado o está
@@ -368,6 +487,24 @@ type location struct {
 	tight bool
 	// note es el flag que explica una ubicación estimada sin interpolar.
 	note string
+	// source es la fuente de las anclas usadas (Result.Source).
+	source string
+}
+
+// anchorSource traduce el prefijo de Anchor.Ref a la fuente pública.
+func anchorSource(ref string) string {
+	kind, _, _ := strings.Cut(ref, ":")
+	switch kind {
+	case "catastro":
+		return "CATASTRO_MUNICIPAL"
+	case "gps":
+		return "GPS_ENTREGA"
+	case "manual", "obs":
+		return "OPERADOR"
+	case "osm":
+		return "OSM"
+	}
+	return "OTHER"
 }
 
 // maxTightGap es la mayor distancia en números entre las anclas de una interpolación
@@ -377,7 +514,7 @@ const maxTightGap = 40
 // pick elige la calle entre los mejores candidatos. Si los mejores son componentes
 // homónimas del mismo distrito, desempata la única que tiene anclas para el número
 // o, si no, la que queda claramente más cerca de la urbanización (near).
-func pick(cands []candidate, number string, near *geo.Point, hints map[*snapshot.Street][]snapshot.Anchor) (candidate, location, bool, string) {
+func pick(cands []candidate, number string, near *geo.Point, hints map[*snapshot.Street][]snapshot.Anchor, titlesOnly bool) (candidate, location, bool, string) {
 	best := cands[0]
 	var top []candidate
 	for _, c := range cands {
@@ -393,8 +530,29 @@ func pick(cands []candidate, number string, near *geo.Point, hints map[*snapshot
 	for _, c := range top {
 		sameName = sameName && c.street.Key == best.street.Key
 	}
-	if !sameName {
+	if !sameName && titlesOnly {
+		// "Av. Mariscal 321": un título solo no dice qué calle es.
 		return best, loc, true, ""
+	}
+	if !sameName {
+		// Nombres distintos ("Benavides" está en Alfredo Benavides y en Mariscal
+		// Benavides): decide el número solo si una sola tiene esa puerta o la
+		// encierra con anclas cercanas.
+		pickIdx := -1
+		for i, c := range top {
+			l := locateOnStreet(c.street, number, near, hints[c.street])
+			if l.precision == AddressPoint || (l.precision == SegmentInterpolated && l.tight) {
+				if pickIdx >= 0 {
+					return best, loc, true, ""
+				}
+				pickIdx = i
+				loc = l
+			}
+		}
+		if pickIdx < 0 {
+			return best, locateOnStreet(best.street, number, near, hints[best.street]), true, ""
+		}
+		return top[pickIdx], loc, false, "STREET_BY_NUMBER_COVERAGE"
 	}
 	var covered []int
 	locs := make([]location, len(top))
@@ -745,18 +903,22 @@ func interpolate(anchors []snapshot.Anchor, num int, sameParity bool) (location,
 		for _, a := range exact[1:] {
 			tight = tight && dist(a.Point, exact[0].Point) <= 50
 		}
-		return location{point: exact[0].Point, precision: AddressPoint, tight: tight}, true
+		return location{point: exact[0].Point, precision: AddressPoint, tight: tight, source: anchorSource(exact[0].Ref)}, true
 	}
 	switch {
 	case lo != nil && hi != nil && hi.Number-lo.Number <= 400 && dist(lo.Point, hi.Point) <= 1500:
 		t := float64(num-lo.Number) / float64(hi.Number-lo.Number)
 		p := geo.Point{lo.Point[0] + t*(hi.Point[0]-lo.Point[0]), lo.Point[1] + t*(hi.Point[1]-lo.Point[1])}
 		tight := hi.Number-lo.Number <= maxTightGap && dist(lo.Point, hi.Point) <= 250
-		return location{point: p, precision: SegmentInterpolated, tight: tight}, true
+		src := anchorSource(lo.Ref)
+		if src != anchorSource(hi.Ref) {
+			src = "MIXED"
+		}
+		return location{point: p, precision: SegmentInterpolated, tight: tight, source: src}, true
 	case lo != nil && num-lo.Number <= 30:
-		return location{point: lo.Point, precision: SegmentInterpolated, tight: false}, true
+		return location{point: lo.Point, precision: SegmentInterpolated, tight: false, source: anchorSource(lo.Ref)}, true
 	case hi != nil && hi.Number-num <= 30:
-		return location{point: hi.Point, precision: SegmentInterpolated, tight: false}, true
+		return location{point: hi.Point, precision: SegmentInterpolated, tight: false, source: anchorSource(hi.Ref)}, true
 	}
 	return location{}, false
 }
@@ -779,7 +941,7 @@ func streetPoint(s *snapshot.Street) geo.Point {
 
 func decide(c candidate, loc location, ambiguous bool, flags []string) string {
 	for _, f := range flags {
-		if f == "DISTRICT_CONFLICT" || f == "AMBIGUOUS_LIMA" || f == "DUPLICATED_TEXT" {
+		if f == "DISTRICT_CONFLICT" || f == "AMBIGUOUS_LIMA" || f == "DUPLICATED_TEXT" || f == "NUMBER_RANGE" || f == "NUMBER_SUSPICIOUS" {
 			return Review
 		}
 	}

@@ -159,6 +159,31 @@ func (c *Catalog) PartialDistricts(key string) []DistrictHit {
 	return out
 }
 
+// TypoDistrict busca el distrito de la provincia con un nombre de una sola palabra
+// a un error de tipeo de key ("MIRAFLROES"). Solo nombres de 6 letras o más y solo
+// si hay uno: un nombre corto con un error puede ser otro nombre.
+func (c *Catalog) TypoDistrict(key, province string) *Entry {
+	if len(key) < 6 || strings.Contains(key, " ") {
+		return nil
+	}
+	var found *Entry
+	for name, hits := range c.districts {
+		if len(name) < 6 || strings.Contains(name, " ") || txt.EditDistance(key, name) != 1 {
+			continue
+		}
+		for _, h := range hits {
+			if h.Weak || txt.Key(h.Entry.Province) != province {
+				continue
+			}
+			if found != nil && found != h.Entry {
+				return nil
+			}
+			found = h.Entry
+		}
+	}
+	return found
+}
+
 // ByCode devuelve el distrito por código de ubigeo o nil.
 func (c *Catalog) ByCode(code string) *Entry { return c.byCode[code] }
 

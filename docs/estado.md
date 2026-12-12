@@ -120,6 +120,20 @@ Después se sumaron también las **vías del catastro**: las 67 que OSM no tiene
 
 El único error sin revisión está en la calle correcta, en la puerta del catastro, y el GPS queda a 68 m: un edificio alto con ingreso por otro frente. Las 56 direcciones que van a revisión son calles ambiguas (23), calles que no se encuentran (12, casi todas nombres que el texto abrevia distinto: "Gnrl", "Cap.", "Cmdte") y números fuera del rango conocido de su calle (9).
 
+### Benchmark de Miraflores (160 casos)
+
+`testdata/benchmark/miraflores.json`: 20 direcciones publicadas y 140 variantes (tipeos, número adelante, ruido, abreviaturas) más 20 casos límite, con la acción esperada. `cmd/benchmark` escribe las respuestas en el formato `report` y las compara.
+
+| | Primera corrida | Ahora |
+|---|---:|---:|
+| Aciertos (solo texto) | 82 de 160 (51 %) | 144 de 160 (90 %) |
+| MATCH esperados que aciertan | 77 de 140 | 133 de 140 |
+| MATCH equivocados | 6 | 4 (2 con el distrito como campo) |
+
+Lo que se corrigió, medido también contra el GPS (Miraflores: 13 direcciones más sin revisión, ninguna perdida, ningún error nuevo): tipeos de una letra en el nombre de la vía, número antes de la vía, ruido al inicio, "Dos de Mayo" = "2 de Mayo", desempate por número entre calles de nombres distintos, distrito con un tipeo, dos distritos en el texto, rangos de puertas, "077O", otro país al final.
+
+Los MATCH equivocados que quedan: dos direcciones de Surco y Lince que el benchmark marca fuera de alcance (el servicio cubre Lima Metropolitana), "Av Reducto -1057" (se lee como 1057) y "Av Angamos 700" (en Miraflores solo la Oeste tiene el 700). Faltan las tres APPROXIMATE (cuadra, cruce, lugar conocido).
+
 ### Toda Lima (referencia para los distritos siguientes)
 
 `go run ./cmd/geoeval -golden data/private/golden_gps_v3_nuevo.csv -quality oro -split test` (509 filas, la partición test nunca se usó como ancla):

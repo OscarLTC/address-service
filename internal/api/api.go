@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
+	"math"
 	"net/http"
 	"runtime"
 	"strconv"
@@ -173,14 +174,38 @@ func (s *Server) geocode(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "sin snapshot cargado"})
 		return
 	}
+	format, err := ParseFormat(r.URL.Query().Get("format"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var it Item
 	if err := json.NewDecoder(r.Body).Decode(&it); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido"})
 		return
 	}
-	resp := s.resolve(res, it, clientOf(r))
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, http.StatusOK, s.render(format, it, s.resolve(res, it, clientOf(r))))
+}
+
+// render da la respuesta en el formato pedido. El formato report mide además el
+// tiempo de normalizar por separado (el resolver normaliza dentro de Geocode).
+func (s *Server) render(format string, it Item, resp GeocodeResponse) any {
+	switch format {
+	case FormatReport:
+		start := time.Now()
+		s.cfg.Normalizer.Normalize(it.Request)
+		norm := Millis(time.Since(start))
+		total := float64(resp.ProcessingUS) / 1000
+		out := Report(it.Address, resp.Result, Timing{NormalizationMS: norm, GeocodingMS: math.Max(0, math.Round((total-norm)*1000)/1000), TotalMS: total})
+		out.ExternalID = it.ExternalID
+		return out
+	case FormatSimple:
+		out := Simple(resp.Result)
+		out.ExternalID = it.ExternalID
+		return out
+	}
+	return resp
 }
 
 func (s *Server) resolve(rv *resolver.Resolver, it Item, client string) GeocodeResponse {
@@ -207,8 +232,14 @@ func (s *Server) batch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	client := clientOf(r)
+	format, err := ParseFormat(r.URL.Query().Get("format"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	idemKey := r.Header.Get("Idempotency-Key")
 	if idemKey != "" {
+		idemKey = format + "|" + idemKey
 		if body, ok := s.idem.get(client + "|" + idemKey); ok {
 			w.Header().Set("Content-Type", "application/x-ndjson")
 			w.Header().Set("Idempotent-Replay", "true")
@@ -268,7 +299,7 @@ func (s *Server) batch(w http.ResponseWriter, r *http.Request) {
 	for i, it := range req.Items {
 		resp := results[pos[i]]
 		resp.ExternalID = it.ExternalID
-		_ = enc.Encode(resp)
+		_ = enc.Encode(s.render(format, it, resp))
 	}
 	body := []byte(out.String())
 	if idemKey != "" {

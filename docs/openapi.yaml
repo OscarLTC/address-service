@@ -34,6 +34,16 @@ paths:
   /v1/geocode:
     post:
       summary: Resuelve una dirección a una coordenada
+      parameters:
+        - in: query
+          name: format
+          description: |
+            `standard` (por defecto): el resultado completo del resolver.
+            `report`: estado para entregar a puerta (MATCH, APPROXIMATE, CLARIFY,
+            UNVERIFIED, OUT_OF_SCOPE, INVALID), dirección normalizada, coordenada con
+            su fuente, tiempos, advertencias y error. `simple`: estado, dirección,
+            coordenada, precisión y confianza.
+          schema: { type: string, enum: [standard, report, simple], default: standard }
       requestBody:
         required: true
         content:
@@ -53,11 +63,20 @@ paths:
     post:
       summary: Resuelve un lote síncrono
       description: |
-        Responde NDJSON: una línea `GeocodeResponse` por dirección, en el orden de
+        Responde NDJSON: una línea por dirección (en el formato de `format`), en el orden de
         entrada. Las direcciones repetidas se resuelven una vez (cabecera
         `X-Batch-Unique`). Con `Idempotency-Key`, repetir la solicitud devuelve la
         misma respuesta (cabecera `Idempotent-Replay: true`).
       parameters:
+        - in: query
+          name: format
+          description: |
+            `standard` (por defecto): el resultado completo del resolver.
+            `report`: estado para entregar a puerta (MATCH, APPROXIMATE, CLARIFY,
+            UNVERIFIED, OUT_OF_SCOPE, INVALID), dirección normalizada, coordenada con
+            su fuente, tiempos, advertencias y error. `simple`: estado, dirección,
+            coordenada, precisión y confianza.
+          schema: { type: string, enum: [standard, report, simple], default: standard }
         - in: header
           name: Idempotency-Key
           schema: { type: string }

@@ -53,6 +53,21 @@ curl -s localhost:8080/v1/geocode \
   -d '{"external_id":"PED-1","address":"Av. Arequipa 2450","district":"Lince"}'
 ```
 
+Response formats (`?format=`, also on `/v1/geocode/batch`):
+
+- `standard` (default): the full resolver result.
+- `report`: a door-delivery status (`MATCH`, `APPROXIMATE`, `CLARIFY`, `UNVERIFIED`, `OUT_OF_SCOPE`, `INVALID`), the normalized address, the coordinate with its source (`CATASTRO_MUNICIPAL`, `GPS_ENTREGA`, `OPERADOR`, `OSM`…), timings, warnings and an error.
+- `simple`: status, address, coordinate, precision and confidence.
+
+### Benchmark
+
+```bash
+go run ./cmd/benchmark -cases testdata/benchmark/miraflores.json -out data/benchmark/resultados.json
+go run ./cmd/benchmark -district Miraflores -out data/benchmark/con_distrito.json   # district sent as a field
+```
+
+It writes every answer in the `report` format and prints the comparison against the expected action. A `MATCH` with the wrong street or number counts as the dangerous error.
+
 ### Control plane (review queue)
 
 1. Run `make db-up`, `make snapshot` and `make dbload`. The database and the snapshot must be the same version; the admin checks this on startup.
@@ -77,6 +92,7 @@ cmd/catalogbuild/        builds the catalog from the INEI ubigeo spreadsheet
 cmd/osmfetch/            downloads raw OpenStreetMap data (Overpass API)
 cmd/catastrofetch/       downloads Miraflores municipal door numbering (GEOIDEP; ADR 0007)
 cmd/accuracy/            per-district accuracy against delivery GPS, cross-validated
+cmd/benchmark/           runs a case set (testdata/benchmark) and writes report-format answers
 cmd/goldengen/           generates district boundaries and the golden set from OSM
 cmd/goldeneval/          evaluates the normalizer against the golden set
 cmd/sampleprofile/       profiles a real sample (data/private) with the normalizer; output is not versioned

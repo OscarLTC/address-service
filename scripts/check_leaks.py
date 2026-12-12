@@ -11,7 +11,9 @@ import csv, os, re, subprocess, sys, unicodedata
 
 SAMPLE = 'data/private/address_sample.csv'
 # Fragmentos que existían antes de la muestra (commit inicial) o que son genéricos.
-ALLOWED = {'SALVADOR SECTOR 3', 'PRADO ESTE 4200', 'ESTE 4200'}
+ALLOWED = {'SALVADOR SECTOR 3', 'PRADO ESTE 4200', 'ESTE 4200',
+           # Benchmark de Miraflores (direcciones publicadas): calles con fecha y un número sintético.
+           'AV 28', 'CALLE 2', 'NRO 216'}
 GENERIC = re.compile(r'^[A-Z]{1,2}\d? (LT|LOTE) \d+$')
 SKIP_PREFIX = ('data/',)
 # Datasets sintéticos generados desde OSM: coincidencias de Mz/Lt al azar.

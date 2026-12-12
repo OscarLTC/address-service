@@ -122,6 +122,11 @@ func LoadEnv(dataDir string) (*Env, error) {
 	return &Env{DataDir: dataDir, cat: cat, lex: lex, zones: zones, Districts: districts}, nil
 }
 
+// Normalizer crea un normalizador igual al del resolver.
+func (e *Env) Normalizer() *normalizer.Normalizer {
+	return normalizer.New(e.cat, e.lex, normalizer.Options{ActiveZones: e.zones})
+}
+
 // Resolver crea un resolver sobre el snapshot dado.
 func (e *Env) Resolver(s *snapshot.Snapshot) *resolver.Resolver {
 	return resolver.New(normalizer.New(e.cat, e.lex, normalizer.Options{ActiveZones: e.zones}), s, e.Districts.Centroids())
