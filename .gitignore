@@ -4,5 +4,6 @@ bin/
 .env
 data/private/
 data/osm/
+data/catastro/
 data/snapshot/
 private/

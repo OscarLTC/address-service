@@ -10,7 +10,7 @@ El MVP está construido de punta a punta en su versión inicial: normalizador, r
 |---|---|---|
 | F0 Línea base y decisiones | Parcial | **Bloqueada**: faltan decisiones de negocio |
 | F1 Normalizador y dataset de oro | Hecha (v0.9.0) | G1 cumplida en sintético (99.2 %); en real, 75.6 % en test sobre 45 filas con etiquetas sin revisión humana completa |
-| F2 Datos, snapshot y resolver | Hecha (v0) | Miraflores (foco), con validación cruzada sobre 612 direcciones: 97.0 % de acierto en lo que pasa sin revisión (80.7 % de las direcciones), AUTO_ACCEPT 131 de 131. **Falta fijar el error máximo** (F0) |
+| F2 Datos, snapshot y resolver | Hecha (v0) | Miraflores (foco), con validación cruzada sobre 612 direcciones y la numeración municipal: 99.8 % de acierto en lo que pasa sin revisión (87.9 % de las direcciones), AUTO_ACCEPT 437 de 437. **Falta fijar el error máximo** (F0) |
 | F3 Admin y verificación | Hecha (v0), con editor de calles y guía de operadores | Pendiente de operadores reales |
 | F4 Plataforma y observabilidad | Mayormente hecha | Falta despliegue en la nube elegida y la prueba de carga allí |
 | F5 Sombra y piloto | Herramientas de calibración listas (`geoeval`) | Requiere F0 y tráfico real |
@@ -99,6 +99,19 @@ Revisión uno por uno de los 23 errores de Miraflores sin revisión. Lo que se c
 
 Quedan 15 errores sin revisión. Doce son de 50 a 100 m: la interpolación cae apenas fuera del umbral en calles con pocas anclas. Eso se arregla con datos (más números de puerta), no con reglas. Se probó una regla para usar las anclas del otro lado de la calle cuando encierran el número más de cerca: mejora 2 casos de Miraflores y empeora el total, así que no se adoptó.
 
+### Numeración municipal de Miraflores (ADR 0007)
+
+El catastro de Miraflores publica 33,957 números de puerta en su GeoServer (también en GEOIDEP). `cmd/catastrofetch` los descarga y `snapshotbuild -catastro` los suma como anclas: entran 27,816 (puertas principales sin letra cuya vía se encuentra en el snapshot).
+
+| Miraflores, validación cruzada (612) | Sin catastro | Con catastro |
+|---|---:|---:|
+| Bien resuelto sin revisión | 78.3 % | 87.7 % |
+| Pasa sin revisión | 80.7 % | 87.9 % |
+| Acierto de lo que pasa sin revisión | 97.0 % | 99.8 % |
+| AUTO_ACCEPT | 131 de 131 | 437 de 437 |
+
+Queda un error sin revisión (74 m). Las 74 direcciones que van a revisión son sobre todo calles ambiguas (37) y calles que no se encuentran (19): es lo siguiente a trabajar para acercarse al 100 %.
+
 ### Toda Lima (referencia para los distritos siguientes)
 
 `go run ./cmd/geoeval -golden data/private/golden_gps_v3_nuevo.csv -quality oro -split test` (509 filas, la partición test nunca se usó como ancla):
@@ -136,7 +149,7 @@ Con `-split all` (1,660 filas) da casi lo mismo: 6.5 % y 22.1 %.
 
 El primero es de código; los demás no dependen del código.
 
-1. **Más anclas en Miraflores.** Los errores que quedan son interpolaciones de 50 a 100 m en calles con pocos números de puerta. La numeración municipal (catastro) los cubriría; mientras tanto, el editor del admin. Fuera de Miraflores, AUTO_ACCEPT todavía falla en algunos distritos: hay que medirlo en la página Acierto antes de abrir el siguiente. Fuera de Miraflores, AUTO_ACCEPT falla en el 8 %: hay que resolverlo antes de abrir el siguiente distrito.
+1. **Lo que va a revisión en Miraflores** (12 % de las direcciones): calles ambiguas y calles que no se encuentran. Confirmar por escrito con la municipalidad el uso de su numeración con clientes (ADR 0007). Antes de abrir el siguiente distrito, ver si su municipalidad publica la numeración y medir en la página Acierto. Fuera de Miraflores, AUTO_ACCEPT falla en el 8 %: hay que resolverlo antes de abrir el siguiente distrito.
 2. **Decisiones de la Fase 0:**
    - el error máximo aceptado por nivel de precisión: con él se decide qué decisiones pasan sin revisión una vez corregido el error del punto 1;
    - quién opera la cola y con qué capacidad;

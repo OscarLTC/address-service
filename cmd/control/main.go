@@ -41,6 +41,7 @@ func main() {
 	hashToken := flag.String("hash-token", "", "imprime el hash de un token de operador y termina")
 	truth := flag.String("truth", envOr("ACCURACY_TRUTH", "data/private/golden_gps_v3.csv"), "verdad de GPS de entrega (cmd/gpsimport) para \"Medir ahora\"; si no existe, la vista de acierto solo muestra mediciones guardadas")
 	osmDir := flag.String("osm", "data/osm", "datos crudos de OSM para reconstruir los snapshots de la medición")
+	catastro := flag.String("catastro", "data/catastro/150122", "numeración municipal de cmd/catastrofetch para \"Medir ahora\" (se usa si existe)")
 	goldenPath := flag.String("golden", "goldenset/golden_v1.csv", "dataset de oro: sus puntos test no se usan como anclas")
 	flag.Parse()
 	if *hashToken != "" {
@@ -101,8 +102,11 @@ func main() {
 		if err != nil {
 			fatal("medición de acierto", err)
 		}
-		admin.EnableAccuracyRuns(control.AccuracyConfig{Env: env, TruthPath: *truth, Base: snapbuild.Options{
-			OSMDir: *osmDir, DataDir: *dataDir, GoldenPath: *goldenPath, DSN: *dsn, ExcludeSplit: "test", GPSPaths: []string{*truth}}})
+		base := snapbuild.Options{OSMDir: *osmDir, DataDir: *dataDir, GoldenPath: *goldenPath, DSN: *dsn, ExcludeSplit: "test", GPSPaths: []string{*truth}}
+		if _, err := os.Stat(filepath.Join(*catastro, "numeracion.geojson")); err == nil {
+			base.CatastroDirs = []string{*catastro}
+		}
+		admin.EnableAccuracyRuns(control.AccuracyConfig{Env: env, TruthPath: *truth, Base: base})
 		logger.Info("medición de acierto habilitada", "verdad", *truth)
 	}
 

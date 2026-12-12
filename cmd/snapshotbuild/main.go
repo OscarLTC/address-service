@@ -24,7 +24,10 @@ func main() {
 	flag.StringVar(&o.DSN, "db", "", "si se indica, suma las direcciones verificadas de la base (pin de operador), las ediciones manuales y los alias")
 	flag.StringVar(&o.ExcludeSplit, "exclude-split", "test", "partición del dataset de oro que no se usa como ancla (test o all; all sirve para diagnosticar en dev)")
 	gps := flag.String("gps", "", "datasets de GPS de entrega de cmd/gpsimport, separados por coma: sus filas oro fuera de -exclude-split entran como direcciones verificadas y anclas (deben estar en data/private/)")
+	catastro := flag.String("catastro", "", "directorios de cmd/catastrofetch, separados por coma: la numeración municipal entra como anclas")
+	flag.BoolVar(&o.CatastroReplacesOSM, "catastro-replaces-osm", false, "quita las anclas de OSM de las calles con numeración del catastro")
 	flag.Parse()
+	o.CatastroDirs = splitList(*catastro)
 	for _, p := range strings.Split(*gps, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			o.GPSPaths = append(o.GPSPaths, p)
@@ -43,4 +46,14 @@ func main() {
 	}
 	fi, _ := os.Stat(*out)
 	log.Printf("%s: versión %s, %d calles, %d áreas, %d KB", *out, s.Version, len(s.Streets), len(s.Areas), fi.Size()/1024)
+}
+
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

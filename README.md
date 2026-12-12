@@ -75,6 +75,8 @@ cmd/control/             admin: review queue with a map (MapLibre) and its API
 cmd/gpsimport/           delivery GPS -> ground-truth coordinates (ADR 0005)
 cmd/catalogbuild/        builds the catalog from the INEI ubigeo spreadsheet
 cmd/osmfetch/            downloads raw OpenStreetMap data (Overpass API)
+cmd/catastrofetch/       downloads Miraflores municipal door numbering (GEOIDEP; ADR 0007)
+cmd/accuracy/            per-district accuracy against delivery GPS, cross-validated
 cmd/goldengen/           generates district boundaries and the golden set from OSM
 cmd/goldeneval/          evaluates the normalizer against the golden set
 cmd/sampleprofile/       profiles a real sample (data/private) with the normalizer; output is not versioned

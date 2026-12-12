@@ -4,9 +4,11 @@ Procedimientos de operación del servicio. Plano de datos: `cmd/resolver`. Plano
 
 ## Publicar un snapshot nuevo
 
-1. Construir el snapshot desde OSM, el GPS de entrega oro (salvo la partición test) y las direcciones verificadas de la base:
+1. Construir el snapshot desde OSM, la numeración municipal (ADR 0007), el GPS de entrega oro (salvo la partición test) y las direcciones verificadas de la base:
    ```bash
-   go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -gps data/private/golden_gps_v3.csv -db "$DATABASE_URL"
+   go run ./cmd/catastrofetch -out data/catastro/150122   # solo si hace falta actualizarla
+   go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -catastro data/catastro/150122 \
+     -gps data/private/golden_gps_v3.csv -db "$DATABASE_URL"
    ```
 2. Revisar el resultado antes de publicar. Comparar contra la versión anterior, por distrito, sobre la partición test del GPS de entrega:
    ```bash
@@ -29,7 +31,7 @@ La medición usa validación cruzada en 5 pliegues: construye 5 snapshots, cada 
 - Desde el admin: página **Acierto** (`/admin/acierto.html`), botón **Medir ahora** (revisor o administrador). La página se refresca sola y muestra lo cargado por operadores desde la última medición.
 - Desde la línea de comandos:
   ```bash
-  go run ./cmd/accuracy -truth data/private/golden_gps_v3.csv -db "$DATABASE_URL" -save
+  go run ./cmd/accuracy -truth data/private/golden_gps_v3.csv -catastro data/catastro/150122 -db "$DATABASE_URL" -save
   ```
   Con `-rows data/private/…csv` deja el resultado fila por fila para revisar los errores. Ese archivo identifica direcciones de clientes: no sale de `data/private/`.
 

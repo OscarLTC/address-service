@@ -97,6 +97,12 @@ type Options struct {
 	GPSPaths []string
 	// GPSExclude son ids de filas de GPS que tampoco entran (validación cruzada).
 	GPSExclude map[string]bool
+	// CatastroDirs son directorios de cmd/catastrofetch (data/catastro/<ubigeo>):
+	// la numeración municipal entra como anclas.
+	CatastroDirs []string
+	// CatastroReplacesOSM quita las anclas de OSM de las calles que reciben
+	// numeración del catastro, que es la fuente oficial.
+	CatastroReplacesOSM bool
 	// GPSIgnoreSplit hace entrar también las filas de GPS de ExcludeSplit: la
 	// validación cruzada aparta sus filas con GPSExclude.
 	GPSIgnoreSplit bool
@@ -174,6 +180,13 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 	log.Printf("áreas: %d", len(snapAreas))
 
 	var verified []snapshot.Verified
+	for _, dir := range o.CatastroDirs {
+		st, err := b.loadCatastro(dir, o.CatastroReplacesOSM)
+		if err != nil {
+			return nil, fmt.Errorf("catastro %s: %w", dir, err)
+		}
+		log.Printf("catastro %s: %v", dir, st)
+	}
 	gpsMeta := ""
 	if len(o.GPSPaths) > 0 {
 		gpsSplit := *excludeSplit
@@ -230,6 +243,10 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 	}
 	if gpsMeta != "" {
 		s.Meta["gps_verified"] = gpsMeta
+	}
+	if len(o.CatastroDirs) > 0 {
+		// Términos de GEOIDEP - GEOPERÚ: citar al proveedor y a la plataforma.
+		s.Meta["source_catastro"] = "Numeración municipal y vías: Municipalidad de Miraflores, vía GEOIDEP - GEOPERÚ (" + strings.Join(o.CatastroDirs, ",") + ")"
 	}
 	s.SortAnchors()
 	return s, nil
@@ -511,6 +528,234 @@ func (b *builder) dropInconsistent() int {
 		s.Anchors = kept
 	}
 	return dropped
+}
+
+// loadCatastro suma como anclas la numeración municipal descargada con
+// cmd/catastrofetch. Cada número va a la calle del snapshot con el mismo nombre
+// (normalizado como los de OSM) si su punto queda a menos de anchorDistance. Solo
+// las puertas principales y sin letra: una puerta secundaria o "128A" repetirían
+// el número en otro punto.
+func (b *builder) loadCatastro(dir string, replaceOSM bool) (map[string]int, error) {
+	type feature struct {
+		ID       string `json:"id"`
+		Geometry struct {
+			Type        string          `json:"type"`
+			Coordinates json.RawMessage `json:"coordinates"`
+		} `json:"geometry"`
+		Properties map[string]any `json:"properties"`
+	}
+	read := func(name string) ([]feature, error) {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return nil, err
+		}
+		var fc struct {
+			Features []feature `json:"features"`
+		}
+		return fc.Features, json.Unmarshal(data, &fc)
+	}
+	str := func(v any) string {
+		switch x := v.(type) {
+		case string:
+			return strings.TrimSpace(x)
+		case float64:
+			return strconv.Itoa(int(x))
+		}
+		return ""
+	}
+	code := func(v any) string { return strings.TrimLeft(str(v), "0") }
+
+	vias, err := read("vias.geojson")
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, f := range vias {
+		if n := str(f.Properties["nomenclatura"]); n != "" {
+			names[code(f.Properties["cod_via"])] = n
+		}
+	}
+	nums, err := read("numeracion.geojson")
+	if err != nil {
+		return nil, err
+	}
+	byName := map[string][]*snapshot.Street{}
+	for _, s := range b.streets {
+		byName[s.Ubigeo+"|"+s.Key] = append(byName[s.Ubigeo+"|"+s.Key], s)
+	}
+	secondary := map[string]bool{"S": true, "SECUNDARIA": true, "GARAJE": true, "SALIDA DE EMERGENCIA": true, "SUBESTACION ELECTRICA": true, "SECUNDARIA LOCAL COMERCIAL": true}
+	st := map[string]int{}
+	type key struct {
+		s   *snapshot.Street
+		num int
+	}
+	added := map[key]bool{}
+	touched := map[*snapshot.Street]bool{}
+	var pending []struct {
+		s *snapshot.Street
+		a snapshot.Anchor
+	}
+	for _, f := range nums {
+		p := f.Properties
+		if secondary[str(p["tipo"])] {
+			st["puerta_secundaria"]++
+			continue
+		}
+		if str(p["letra_puer"]) != "" {
+			st["con_letra"]++
+			continue
+		}
+		num, err := strconv.Atoi(str(p["nro_puerta"]))
+		if err != nil || num <= 0 {
+			st["numero_no_simple"]++
+			continue
+		}
+		name := names[code(p["cod_via"])]
+		if name == "" {
+			st["via_sin_nombre"]++
+			continue
+		}
+		pt, ok := midpoint(f.Geometry.Type, f.Geometry.Coordinates)
+		if !ok {
+			st["sin_geometria"]++
+			continue
+		}
+		codes := b.districts.Locate(pt)
+		if len(codes) != 1 {
+			st["sin_distrito"]++
+			continue
+		}
+		typ, display := b.streetName(name)
+		if display == "" {
+			st["nombre_no_parseable"]++
+			continue
+		}
+		cands := b.byKey[streetKey(codes[0], typ, txt.Key(display))]
+		if len(cands) == 0 {
+			cands = byName[codes[0]+"|"+txt.Key(display)]
+		}
+		how := "nombre"
+		if len(cands) == 0 {
+			// El catastro escribe el nombre completo ("Av. José A. Larco") y OSM el
+			// de uso ("Avenida José Larco"): una calle cercana cuyas palabras están
+			// todas en el otro nombre.
+			cands, how = b.sameNameNear(codes[0], display, pt), "palabras"
+		}
+		s, d := nearest(pt, cands)
+		if s == nil {
+			st["calle_no_encontrada"]++
+			continue
+		}
+		st["calle_por_"+how]++
+		if d > anchorDistance {
+			st["lejos_de_su_calle"]++
+			continue
+		}
+		if added[key{s, num}] {
+			st["repetido"]++
+			continue
+		}
+		added[key{s, num}] = true
+		touched[s] = true
+		pending = append(pending, struct {
+			s *snapshot.Street
+			a snapshot.Anchor
+		}{s, snapshot.Anchor{Number: num, Point: pt, Ref: "catastro:" + f.ID}})
+		st["ok"]++
+	}
+	for s := range touched {
+		kept := s.Anchors[:0]
+		for _, a := range s.Anchors {
+			osm := strings.HasPrefix(a.Ref, "osm:")
+			if osm && (replaceOSM || added[key{s, a.Number}]) {
+				st["osm_reemplazada"]++
+				continue
+			}
+			kept = append(kept, a)
+		}
+		s.Anchors = kept
+	}
+	for _, x := range pending {
+		x.s.Anchors = append(x.s.Anchors, x.a)
+	}
+	return st, nil
+}
+
+// nameStop son palabras que no distinguen una calle de otra.
+var nameStop = map[string]bool{"DE": true, "DEL": true, "LA": true, "LAS": true, "LOS": true, "EL": true, "Y": true,
+	"GENERAL": true, "CORONEL": true, "CAPITAN": true, "MARISCAL": true, "COMANDANTE": true, "CMDTE": true, "TENIENTE": true,
+	"MAYOR": true, "SARGENTO": true, "CABO": true, "ALMIRANTE": true, "DOCTOR": true, "INGENIERO": true, "SANTA": true, "SAN": true}
+
+func nameWords(key string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.Fields(key) {
+		if len(w) >= 3 && !nameStop[w] {
+			out[w] = true
+		}
+	}
+	return out
+}
+
+func subset(a, b map[string]bool) bool {
+	for w := range a {
+		if !b[w] {
+			return false
+		}
+	}
+	return true
+}
+
+// sameNameNear devuelve las calles del distrito a menos de anchorDistance de p
+// cuyas palabras significativas están todas en el nombre dado, o al revés.
+func (b *builder) sameNameNear(ubigeo, display string, p geo.Point) []*snapshot.Street {
+	want := nameWords(txt.Key(display))
+	if len(want) == 0 {
+		return nil
+	}
+	var out []*snapshot.Street
+	for _, s := range b.streets {
+		if s.Ubigeo != ubigeo {
+			continue
+		}
+		have := nameWords(s.Key)
+		if len(have) == 0 || !(subset(have, want) || subset(want, have)) {
+			continue
+		}
+		if _, d := nearest(p, []*snapshot.Street{s}); d <= anchorDistance {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// midpoint devuelve el punto medio del primer tramo de una línea o el punto.
+func midpoint(typ string, raw json.RawMessage) (geo.Point, bool) {
+	var line [][]float64
+	switch typ {
+	case "Point":
+		var p []float64
+		if json.Unmarshal(raw, &p) != nil || len(p) < 2 {
+			return geo.Point{}, false
+		}
+		return geo.Point{p[0], p[1]}, true
+	case "LineString":
+		if json.Unmarshal(raw, &line) != nil {
+			return geo.Point{}, false
+		}
+	case "MultiLineString":
+		var ml [][][]float64
+		if json.Unmarshal(raw, &ml) != nil || len(ml) == 0 {
+			return geo.Point{}, false
+		}
+		line = ml[0]
+	default:
+		return geo.Point{}, false
+	}
+	if len(line) == 0 || len(line[0]) < 2 {
+		return geo.Point{}, false
+	}
+	a, z := line[0], line[len(line)-1]
+	return geo.Point{(a[0] + z[0]) / 2, (a[1] + z[1]) / 2}, true
 }
 
 // dropOutOfSequence descarta las anclas de OSM que caen lejos de las dos anclas
