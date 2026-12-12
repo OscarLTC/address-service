@@ -147,7 +147,7 @@ type Run struct {
 
 // Result es la respuesta a una fila de la verdad.
 type Result struct {
-	ID, Ubigeo, Decision, Precision, Canonical string
+	ID, Ubigeo, Decision, Precision, Canonical, Source string
 	Flags                                      []string
 	ErrorM                                     float64
 	Judgeable, OK                              bool
@@ -233,7 +233,7 @@ func CrossValidate(env *Env, base snapbuild.Options, truth []golden.Row, truthNa
 			}
 			judgeable, ok, errM := Judge(out, geo.Point{lng, lat})
 			run.Results = append(run.Results, Result{ID: r.ID, Ubigeo: code, Decision: out.Decision, Precision: out.PrecisionLevel,
-				Canonical: out.Canonical, Flags: out.Flags, ErrorM: errM, Judgeable: judgeable, OK: ok})
+				Canonical: out.Canonical, Source: out.Source, Flags: out.Flags, ErrorM: errM, Judgeable: judgeable, OK: ok})
 			d.Add(out.Decision, judgeable, ok)
 			run.Overall.Add(out.Decision, judgeable, ok)
 		}

@@ -261,7 +261,7 @@ func (s *Server) batch(w http.ResponseWriter, r *http.Request) {
 	// Deduplicación: misma dirección y ubicación se resuelven una vez.
 	keyOf := func(it Item) string {
 		q := it.Request
-		return strings.Join([]string{q.Address, q.Number, q.District, q.Province, q.Department, q.Ubigeo}, "\x00")
+		return strings.Join([]string{q.Address, q.Number, q.District, q.Province, q.Department, q.Ubigeo, q.Reference, strings.Join(q.Scope, ",")}, "\x00")
 	}
 	unique := map[string]int{}
 	var uniq []Item

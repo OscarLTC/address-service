@@ -31,6 +31,10 @@ type Request struct {
 	// ejemplo): no se busca la ubicación al final. Sin esto, "Avenida General
 	// Córdova" pierde "Córdova", que también es el nombre de un distrito.
 	StreetOnly bool `json:"-"`
+	// Scope limita la respuesta a ubigeos o prefijos ("150122", "1501"): una
+	// dirección de otro distrito se responde OUT_OF_SCOPE aunque el servicio lo
+	// cubra. Es el alcance del cliente, distinto del distrito escrito.
+	Scope []string `json:"scope,omitempty"`
 }
 
 // Components son las partes de la dirección ya separadas.

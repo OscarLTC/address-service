@@ -79,6 +79,7 @@ func main() {
 	snapPath := flag.String("snapshot", "data/snapshot/lima.snap", "snapshot del resolver")
 	dataDir := flag.String("data", "data", "directorio de datos")
 	out := flag.String("out", "data/benchmark/resultados.json", "respuestas en formato report")
+	scope := flag.String("scope", "", "alcance de la solicitud: ubigeos o prefijos separados por coma (150122: solo Miraflores)")
 	district := flag.String("district", "", "distrito de contexto, como lo mandaría el cliente en su campo (vacío: solo el texto)")
 	verbose := flag.Bool("v", false, "lista todos los casos que no aciertan")
 	reps := flag.Int("reps", 100, "repeticiones por caso para medir el tiempo (una dirección tarda decenas de microsegundos, menos que la resolución del reloj en Windows)")
@@ -111,6 +112,11 @@ func main() {
 	var verdicts []verdict
 	for _, c := range bf.Cases {
 		req := normalizer.Request{Address: c.Input, District: *district}
+		for _, s := range strings.Split(*scope, ",") {
+			if s = strings.TrimSpace(s); s != "" {
+				req.Scope = append(req.Scope, s)
+			}
+		}
 		if *district != "" {
 			req.Province, req.Department = "Lima", "Lima"
 		}
@@ -140,6 +146,7 @@ func main() {
 		"total_cases":        len(results),
 		"scope":              bf.Metadata.Scope,
 		"context_district":   *district,
+		"request_scope":      *scope,
 	}
 	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
 		log.Fatal(err)
@@ -231,6 +238,12 @@ func summarize(vs []verdict, district, out string, verbose bool) {
 	if district != "" {
 		ctx = "distrito de contexto " + district
 	}
+	unsafe := 0
+	for _, v := range vs {
+		if v.r.Status != api.StatusMatch && v.r.Geocoding.Latitude != nil {
+			unsafe++
+		}
+	}
 	ok, falseHits := 0, 0
 	for _, v := range vs {
 		if v.ok {
@@ -241,7 +254,7 @@ func summarize(vs []verdict, district, out string, verbose bool) {
 		}
 	}
 	fmt.Printf("# Benchmark (%s)\n\nRespuestas: `%s`\n\n", ctx, out)
-	fmt.Printf("- Aciertos: **%d de %d (%.1f %%)**\n- MATCH equivocados (lo peligroso): **%d**\n\n", ok, len(vs), 100*float64(ok)/float64(len(vs)), falseHits)
+	fmt.Printf("- Aciertos: **%d de %d (%.1f %%)**\n- MATCH equivocados (lo peligroso): **%d**\n- Respuestas sin MATCH con coordenada de entrega: **%d**\n\n", ok, len(vs), 100*float64(ok)/float64(len(vs)), falseHits, unsafe)
 
 	table := func(title string, key func(verdict) string) {
 		type agg struct{ n, ok, fh int }

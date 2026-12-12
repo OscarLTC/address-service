@@ -59,6 +59,10 @@ Response formats (`?format=`, also on `/v1/geocode/batch`):
 - `report`: a door-delivery status (`MATCH`, `APPROXIMATE`, `CLARIFY`, `UNVERIFIED`, `OUT_OF_SCOPE`, `INVALID`), the normalized address, the coordinate with its source (`CATASTRO_MUNICIPAL`, `GPS_ENTREGA`, `OPERADOR`, `OSM`…), timings, warnings and an error.
 - `simple`: status, address, coordinate, precision and confidence.
 
+Only a `MATCH` carries a delivery coordinate (`usable_for_delivery: true`). Any other status puts its point in `approximate_location`, which must not be used as a destination. `confidence` = `street_confidence` (the street is the right one) × `location_confidence` (the point falls within its precision's threshold, calibrated against delivery GPS).
+
+Add `"scope": ["150122"]` to a request to limit answers to the client's area: anything outside comes back `OUT_OF_SCOPE`, even inside the service's coverage.
+
 ### Benchmark
 
 ```bash

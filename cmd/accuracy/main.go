@@ -126,13 +126,13 @@ func writeRows(path string, rs []accuracy.Result) error {
 		return err
 	}
 	w := csv.NewWriter(f)
-	w.Write([]string{"id", "ubigeo", "decision", "precision", "error_m", "judgeable", "ok", "canonical", "flags"})
+	w.Write([]string{"id", "ubigeo", "decision", "precision", "error_m", "judgeable", "ok", "canonical", "flags", "source"})
 	for _, r := range rs {
 		e := ""
 		if !math.IsNaN(r.ErrorM) {
 			e = strconv.FormatFloat(r.ErrorM, 'f', 0, 64)
 		}
-		w.Write([]string{r.ID, r.Ubigeo, r.Decision, r.Precision, e, strconv.FormatBool(r.Judgeable), strconv.FormatBool(r.OK), r.Canonical, strings.Join(r.Flags, " ")})
+		w.Write([]string{r.ID, r.Ubigeo, r.Decision, r.Precision, e, strconv.FormatBool(r.Judgeable), strconv.FormatBool(r.OK), r.Canonical, strings.Join(r.Flags, " "), r.Source})
 	}
 	w.Flush()
 	if err := w.Error(); err != nil {

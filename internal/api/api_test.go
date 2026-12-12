@@ -201,3 +201,35 @@ func TestResponseFormats(t *testing.T) {
 		t.Fatalf("lote simple: %q %v", line, err)
 	}
 }
+
+// Fuera de MATCH no hay destino de entrega: el punto va aparte y marcado.
+func TestReportSafety(t *testing.T) {
+	srv := testServer(t, Config{MaxBatch: 10})
+	var rep ReportResult
+	r := post(t, srv.URL+"/v1/geocode?format=report", `{"address":"Av. Las Palmeras","district":"Lince"}`, nil)
+	if err := json.NewDecoder(r.Body).Decode(&rep); err != nil {
+		t.Fatal(err)
+	}
+	g := rep.Geocoding
+	if rep.Status == StatusMatch || g.Latitude != nil || g.UsableForDelivery || g.ApproximateLocation == nil || g.ApproximateLocation.UsableForDelivery {
+		t.Fatalf("sin número: %+v", rep)
+	}
+
+	r = post(t, srv.URL+"/v1/geocode?format=report", `{"address":"Av. Las Palmeras 120","district":"Lince"}`, nil)
+	if err := json.NewDecoder(r.Body).Decode(&rep); err != nil {
+		t.Fatal(err)
+	}
+	g = rep.Geocoding
+	if !g.UsableForDelivery || g.LocationConfidence <= 0 || g.StreetConfidence <= 0 || g.Confidence > g.StreetConfidence {
+		t.Fatalf("confianzas: %+v", g)
+	}
+
+	// El cliente opera solo en Miraflores: Lince queda fuera de su alcance.
+	r = post(t, srv.URL+"/v1/geocode?format=report", `{"address":"Av. Las Palmeras 120","district":"Lince","scope":["150122"]}`, nil)
+	if err := json.NewDecoder(r.Body).Decode(&rep); err != nil {
+		t.Fatal(err)
+	}
+	if rep.Status != StatusOutOfScope || rep.Geocoding.Latitude != nil || rep.Error == nil {
+		t.Fatalf("fuera del alcance: %+v", rep)
+	}
+}

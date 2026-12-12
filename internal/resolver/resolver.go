@@ -51,6 +51,10 @@ type Result struct {
 	// OPERADOR u OSM (puntos de dirección), MIXED si se interpoló entre fuentes,
 	// BLOCK_MODEL, STREET, AREA o DISTRICT.
 	Source     string            `json:"source,omitempty"`
+	// LocationConfidence es la probabilidad de que la coordenada caiga dentro del
+	// umbral de su precisión, medida contra el GPS de entrega (locationConfidence).
+	// Score es la confianza en la calle; son cosas distintas.
+	LocationConfidence float64 `json:"location_confidence"`
 	Candidates []Candidate       `json:"candidates,omitempty"`
 	Normalized normalizer.Result `json:"normalized"`
 	Reason     string            `json:"reason,omitempty"`
@@ -147,11 +151,22 @@ var stopword = map[string]bool{"LOS": true, "LAS": true, "DEL": true, "SAN": tru
 func (r *Resolver) Version() string { return r.snap.Version }
 
 // Geocode normaliza y resuelve una dirección.
-func (r *Resolver) Geocode(req normalizer.Request) Result {
+func (r *Resolver) Geocode(req normalizer.Request) (res Result) {
 	n := r.norm.Normalize(req)
-	res := Result{Normalized: n, Ubigeo: n.Location.Ubigeo, Flags: append([]string{}, n.Flags...)}
+	res = Result{Normalized: n, Ubigeo: n.Location.Ubigeo, Flags: append([]string{}, n.Flags...)}
 	c := n.Components
 
+	defer func() {
+		if res.Location != nil {
+			res.LocationConfidence = locationConfidence(res.PrecisionLevel, res.Source,
+				hasFlag(res.Flags, "WIDE_INTERPOLATION") || hasFlag(res.Flags, "LONG_STREET_WITHOUT_ANCHOR"))
+		}
+	}()
+	if len(req.Scope) > 0 && n.Location.Ubigeo != "" && !inScope(n.Location.Ubigeo, req.Scope) {
+		res.Status, res.Decision, res.Reason = "OUT_OF_SCOPE", Reject, "fuera del alcance de la solicitud"
+		res.Flags = append(res.Flags, "OUTSIDE_REQUEST_SCOPE")
+		return res
+	}
 	switch {
 	case hasFlag(n.Flags, "FOREIGN_COUNTRY"):
 		res.Status, res.Decision, res.Reason = "OUT_OF_SCOPE", Reject, "dirección de otro país"
@@ -331,6 +346,56 @@ func (r *Resolver) candidates(d *districtIndex, typ, name string) []candidate {
 		return len(out[i].street.Anchors) > len(out[j].street.Anchors)
 	})
 	return out
+}
+
+func inScope(ubigeo string, scope []string) bool {
+	for _, s := range scope {
+		if s = strings.TrimSpace(s); s != "" && strings.HasPrefix(ubigeo, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// locationConfidence es la proporción de coordenadas que cayeron dentro del umbral
+// de su precisión, por precisión y fuente, en la validación cruzada contra el GPS de
+// entrega oro de Lima (2,004 direcciones, 2026-12-12). Redondeada hacia abajo; las
+// combinaciones con pocas filas toman el valor de la más parecida.
+func locationConfidence(precision, source string, wide bool) float64 {
+	switch precision {
+	case AddressPoint:
+		switch {
+		case source == "CATASTRO_MUNICIPAL" || source == "GPS_ENTREGA" || source == "OPERADOR":
+			return 0.99 // catastro 99.5 % (441), GPS 99.1 % (111)
+		case wide:
+			return 0.5 // OSM con el mismo número repetido lejos: 40 % (5)
+		default:
+			return 0.92 // OSM 92.2 % (90)
+		}
+	case SegmentInterpolated:
+		switch {
+		case source == "BLOCK_MODEL":
+			return 0.6 // 60.7 % (219)
+		case !wide:
+			return 0.88 // catastro 88.9 %, OSM 90 %, mixta 85.7 %
+		case source == "GPS_ENTREGA":
+			return 0.9 // 90.3 % (31)
+		default:
+			return 0.72 // catastro 72.2 %, OSM 74.2 %, mixta 79.1 %
+		}
+	case Street:
+		switch {
+		case source == "BLOCK_MODEL":
+			return 0.72 // 72.0 % (236)
+		case wide:
+			return 0.32 // 32.7 % (220)
+		default:
+			return 0.56 // 56.1 % (239)
+		}
+	case Zone:
+		return 0.6 // 62.5 % (8)
+	}
+	return 0
 }
 
 func hasFlag(flags []string, f string) bool {

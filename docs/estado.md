@@ -132,7 +132,9 @@ El único error sin revisión está en la calle correcta, en la puerta del catas
 
 Lo que se corrigió, medido también contra el GPS (Miraflores: 13 direcciones más sin revisión, ninguna perdida, ningún error nuevo): tipeos de una letra en el nombre de la vía, número antes de la vía, ruido al inicio, "Dos de Mayo" = "2 de Mayo", desempate por número entre calles de nombres distintos, distrito con un tipeo, dos distritos en el texto, rangos de puertas, "077O", otro país al final.
 
-Los MATCH equivocados que quedan: dos direcciones de Surco y Lince que el benchmark marca fuera de alcance (el servicio cubre Lima Metropolitana), "Av Reducto -1057" (se lee como 1057) y "Av Angamos 700" (en Miraflores solo la Oeste tiene el 700). Faltan las tres APPROXIMATE (cuadra, cruce, lugar conocido).
+**Seguridad (después de la revisión del validador):** solo un MATCH lleva coordenada de entrega; cualquier otro estado lleva el punto en `approximate_location`. La confianza se separa en la de la calle y la del punto, calibrada contra el GPS. Un campo `scope` por solicitud deja fuera lo que no es del cliente (con `-scope 150122`: 146 de 160).
+
+Los MATCH equivocados que quedan: dos direcciones de Surco y Lince que el benchmark marca fuera de alcance (resuelto con `scope`), "Av Reducto -1057" (se lee como 1057) y "Av Angamos 700" (en Miraflores solo la Oeste tiene el 700). Faltan las tres APPROXIMATE (cuadra, cruce, lugar conocido).
 
 ### Toda Lima (referencia para los distritos siguientes)
 

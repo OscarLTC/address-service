@@ -49,14 +49,29 @@ type ReportNormalized struct {
 	Reference   *string `json:"reference"`
 }
 
-// ReportGeocoding es la coordenada del formato report.
+// ReportGeocoding es la coordenada del formato report. Latitude y Longitude solo
+// vienen con MATCH: son un destino de entrega. Cualquier otro punto va en
+// ApproximateLocation y no sirve para entregar.
 type ReportGeocoding struct {
-	Latitude   *float64 `json:"latitude"`
-	Longitude  *float64 `json:"longitude"`
-	Precision  string   `json:"precision"`
-	Source     string   `json:"source"`
-	Confidence float64  `json:"confidence"`
-	Decision   string   `json:"decision"`
+	Latitude          *float64 `json:"latitude"`
+	Longitude         *float64 `json:"longitude"`
+	UsableForDelivery bool     `json:"usable_for_delivery"`
+	Precision         string   `json:"precision"`
+	Source            string   `json:"source"`
+	// Confidence = StreetConfidence × LocationConfidence.
+	Confidence          float64              `json:"confidence"`
+	StreetConfidence    float64              `json:"street_confidence"`
+	LocationConfidence  float64              `json:"location_confidence"`
+	Decision            string               `json:"decision"`
+	ApproximateLocation *ApproximateLocation `json:"approximate_location"`
+}
+
+// ApproximateLocation es un punto que orienta (la calle, la zona) pero no es una puerta.
+type ApproximateLocation struct {
+	Latitude          float64 `json:"latitude"`
+	Longitude         float64 `json:"longitude"`
+	Precision         string  `json:"precision"`
+	UsableForDelivery bool    `json:"usable_for_delivery"`
 }
 
 // ReportError explica por qué no hay resultado.
@@ -78,15 +93,16 @@ type ReportResult struct {
 	Error       *ReportError     `json:"error"`
 }
 
-// SimpleResult es una respuesta en formato simple.
+// SimpleResult es una respuesta en formato simple. La coordenada solo viene con MATCH.
 type SimpleResult struct {
-	ExternalID string   `json:"external_id,omitempty"`
-	Status     string   `json:"status"`
-	Address    string   `json:"address,omitempty"`
-	Latitude   *float64 `json:"latitude"`
-	Longitude  *float64 `json:"longitude"`
-	Precision  string   `json:"precision,omitempty"`
-	Confidence float64  `json:"confidence"`
+	ExternalID        string   `json:"external_id,omitempty"`
+	Status            string   `json:"status"`
+	Address           string   `json:"address,omitempty"`
+	Latitude          *float64 `json:"latitude"`
+	Longitude         *float64 `json:"longitude"`
+	UsableForDelivery bool     `json:"usable_for_delivery"`
+	Precision         string   `json:"precision,omitempty"`
+	Confidence        float64  `json:"confidence"`
 }
 
 // ReportStatus traduce la decisión del resolver al estado del formato report.
@@ -151,10 +167,17 @@ func Report(input string, r resolver.Result, t Timing) ReportResult {
 	}
 	n.FullAddress = fullAddress(n)
 	out.Normalized = n
-	out.Geocoding = ReportGeocoding{Precision: r.PrecisionLevel, Source: r.Source, Confidence: round2(r.Score), Decision: r.Decision}
-	if r.Location != nil && out.Status != StatusInvalid && out.Status != StatusOutOfScope {
+	out.Geocoding = ReportGeocoding{Precision: r.PrecisionLevel, Source: r.Source, Decision: r.Decision,
+		StreetConfidence: round2(r.Score), LocationConfidence: round2(r.LocationConfidence),
+		Confidence: round2(r.Score * r.LocationConfidence)}
+	switch {
+	case r.Location == nil || out.Status == StatusInvalid || out.Status == StatusOutOfScope:
+	case out.Status == StatusMatch:
 		lat, lng := r.Location.Lat, r.Location.Lng
 		out.Geocoding.Latitude, out.Geocoding.Longitude = &lat, &lng
+		out.Geocoding.UsableForDelivery = true
+	default:
+		out.Geocoding.ApproximateLocation = &ApproximateLocation{Latitude: r.Location.Lat, Longitude: r.Location.Lng, Precision: r.PrecisionLevel}
 	}
 	if msg, ok := errorMessages[out.Status]; ok {
 		out.Error = &ReportError{Code: out.Status, Message: msg}
@@ -166,7 +189,8 @@ func Report(input string, r resolver.Result, t Timing) ReportResult {
 func Simple(r resolver.Result) SimpleResult {
 	rep := Report("", r, Timing{})
 	return SimpleResult{Status: rep.Status, Address: rep.Normalized.FullAddress, Latitude: rep.Geocoding.Latitude,
-		Longitude: rep.Geocoding.Longitude, Precision: rep.Geocoding.Precision, Confidence: rep.Geocoding.Confidence}
+		Longitude: rep.Geocoding.Longitude, UsableForDelivery: rep.Geocoding.UsableForDelivery,
+		Precision: rep.Geocoding.Precision, Confidence: rep.Geocoding.Confidence}
 }
 
 // matchedStreet devuelve el tipo y el nombre de la calle elegida por el resolver o,
