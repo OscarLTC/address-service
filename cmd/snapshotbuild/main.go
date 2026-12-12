@@ -93,6 +93,7 @@ func main() {
 	out := flag.String("out", "data/snapshot/lima.snap", "snapshot de salida")
 	dsn := flag.String("db", "", "si se indica, suma las direcciones verificadas de la base (pin de operador y GPS de entrega oro)")
 	excludeSplit := flag.String("exclude-split", "test", "partición del dataset de oro que no se usa como ancla (test o all; all sirve para diagnosticar en dev)")
+	gpsPaths := flag.String("gps", "", "datasets de GPS de entrega de cmd/gpsimport, separados por coma: sus filas oro fuera de -exclude-split entran como direcciones verificadas y anclas (deben estar en data/private/)")
 	flag.Parse()
 
 	cat, err := catalog.Load(filepath.Join(*dataDir, "catalog", "ubigeos.json"))
@@ -163,9 +164,23 @@ func main() {
 	log.Printf("áreas: %d", len(snapAreas))
 
 	var verified []snapshot.Verified
+	gpsMeta := ""
+	if *gpsPaths != "" {
+		v, st, err := b.loadGPS(strings.Split(*gpsPaths, ","), *excludeSplit)
+		if err != nil {
+			log.Fatalf("gps de entrega: %v", err)
+		}
+		verified = append(verified, v...)
+		gpsMeta = fmt.Sprintf("%d direcciones oro fuera de %s de %s", len(v), *excludeSplit, *gpsPaths)
+		log.Printf("gps de entrega: %d direcciones verificadas (%v)", len(v), st)
+	}
 	if *dsn != "" {
 		var st map[string]int
-		verified, st, err = b.loadVerified(*dsn)
+		var dbVerified []snapshot.Verified
+		dbVerified, st, err = b.loadVerified(*dsn)
+		// Las de la base van después: si una dirección está en las dos, gana la
+		// observación de la base (el pin de operador corrige al GPS).
+		verified = append(verified, dbVerified...)
 		if err != nil {
 			log.Fatalf("verificadas: %v", err)
 		}
@@ -196,6 +211,9 @@ func main() {
 	}
 	for _, st := range b.streets {
 		s.Streets = append(s.Streets, *st)
+	}
+	if gpsMeta != "" {
+		s.Meta["gps_verified"] = gpsMeta
 	}
 	s.SortAnchors()
 	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
@@ -538,6 +556,91 @@ func (b *builder) loadVerified(dsn string) ([]snapshot.Verified, map[string]int,
 		st["como_ancla"]++
 	}
 	return out, st, rows.Err()
+}
+
+// loadGPS suma las direcciones oro de los datasets de GPS de entrega (ADR 0005) que
+// no están en la partición excluida. Cada una entra como dirección verificada y, si
+// su calle está en el snapshot con el mismo nombre y el punto cae a menos de
+// anchorDistance, también como ancla de su número (reemplaza al ancla de OSM con el
+// mismo número). La partición sale de un hash de la dirección, así que una dirección
+// de test nunca entra por otro archivo.
+func (b *builder) loadGPS(paths []string, excludeSplit string) ([]snapshot.Verified, map[string]int, error) {
+	byName := map[string][]*snapshot.Street{}
+	for _, s := range b.streets {
+		byName[s.Ubigeo+"|"+s.Key] = append(byName[s.Ubigeo+"|"+s.Key], s)
+	}
+	st := map[string]int{}
+	seen := map[string]bool{}
+	var out []snapshot.Verified
+	for _, path := range paths {
+		path = strings.TrimSpace(path)
+		if !strings.HasPrefix(filepath.ToSlash(filepath.Clean(path)), "data/private/") {
+			return nil, nil, fmt.Errorf("%s: el GPS de entrega solo se lee desde data/private/", path)
+		}
+		rows, err := golden.ReadFile(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, r := range rows {
+			if r.VerificationMethod != "gps_entrega_oro" {
+				continue
+			}
+			if excludeSplit == "all" || r.Split == excludeSplit {
+				st["excluida_"+r.Split]++
+				continue
+			}
+			lat, err1 := strconv.ParseFloat(r.Lat, 64)
+			lng, err2 := strconv.ParseFloat(r.Lng, 64)
+			if err1 != nil || err2 != nil {
+				st["sin_coordenada"]++
+				continue
+			}
+			n := b.norm.Normalize(normalizer.Request{Address: r.RawAddress, District: r.DistrictField,
+				Province: r.ProvinceField, Department: r.DepartmentField})
+			if n.MatchKey == "" || n.Location.Ubigeo == "" {
+				st["sin_parseo"]++
+				continue
+			}
+			hash := snapshot.AddressKeyHash(n.MatchKey, n.Location.Ubigeo)
+			if seen[hash] {
+				st["repetida"]++
+				continue
+			}
+			seen[hash] = true
+			p := geo.Point{lng, lat}
+			out = append(out, snapshot.Verified{KeyHash: hash, Ubigeo: n.Location.Ubigeo, Point: p, Method: "gps_entrega", Ref: "gps:" + r.ID})
+
+			c := n.Components
+			m := reNum.FindStringSubmatch(c.Number)
+			if c.StreetName == "" || m == nil {
+				st["sin_calle_o_numero"]++
+				continue
+			}
+			num, _ := strconv.Atoi(m[1])
+			cands := b.byKey[streetKey(n.Location.Ubigeo, c.StreetType, txt.Key(c.StreetName))]
+			if len(cands) == 0 {
+				cands = byName[n.Location.Ubigeo+"|"+txt.Key(c.StreetName)]
+			}
+			s, d := nearest(p, cands)
+			if s == nil {
+				st["calle_no_encontrada"]++
+				continue
+			}
+			if d > anchorDistance {
+				st["lejos_de_su_calle"]++
+				continue
+			}
+			kept := s.Anchors[:0]
+			for _, a := range s.Anchors {
+				if a.Number != num {
+					kept = append(kept, a)
+				}
+			}
+			s.Anchors = append(kept, snapshot.Anchor{Number: num, Point: p, Ref: "gps:" + r.ID})
+			st["como_ancla"]++
+		}
+	}
+	return out, st, nil
 }
 
 // loadManualStreets suma las calles trazadas a mano en el admin como tramos: si una

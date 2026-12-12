@@ -76,6 +76,8 @@ func main() {
 	examples := flag.Int("examples", 15, "peores casos a mostrar (solo con -split dev)")
 	ubigeo := flag.String("ubigeo", "", "si se indica, mide solo las filas que el resolver ubica en ese distrito")
 	quality := flag.String("quality", "", "si se indica (oro o plata), usa solo filas de GPS de entrega de esa calidad o mejor")
+	htmlOut := flag.String("html", "", "si se indica, escribe ahí un reporte HTML con el mapa de acierto por distrito (solo cifras agregadas)")
+	focusFlag := flag.String("focus", "150122", "ubigeos en foco, separados por coma: se destacan en la tabla y el mapa por distrito")
 	flag.Parse()
 
 	cat, err := catalog.Load(filepath.Join(*dataDir, "catalog", "ubigeos.json"))
@@ -119,6 +121,14 @@ func main() {
 		e   float64
 	}
 	var worsts []worst
+	byDistrict := map[string]*districtStats{}
+	overall := &districtStats{Name: "Lima"}
+	focus := map[string]bool{}
+	for _, u := range strings.Split(*focusFlag, ",") {
+		if u = strings.TrimSpace(u); u != "" {
+			focus[u] = true
+		}
+	}
 	var judged []judgement
 	total := 0
 	get := func(m map[string]*bucket, k string) *bucket {
@@ -150,10 +160,37 @@ func main() {
 			decisions[row.Source] = map[string]int{}
 		}
 		decisions[row.Source][r.Decision]++
+		code := row.ExpectedUbigeo
+		if r.Status == "OUT_OF_SCOPE" {
+			// Fuera de las zonas activas (Callao, por ejemplo): no cuenta por distrito.
+			code = ""
+		} else if code == "" {
+			code = r.Ubigeo
+		}
+		ds := byDistrict[code]
+		if code == "" {
+			ds = &districtStats{} // se descarta
+		} else if ds == nil {
+			name := code
+			if d := districts.ByCode(code); d != nil {
+				name = d.Name
+			}
+			ds = &districtStats{Ubigeo: code, Name: name}
+			byDistrict[code] = ds
+		}
 		if r.Location == nil {
+			ds.add(r.Decision, "", false, false)
+			if code != "" {
+				overall.add(r.Decision, "", false, false)
+			}
 			continue
 		}
 		e := resolver.Distance(geo.Point{lng, lat}, geo.Point{r.Location.Lng, r.Location.Lat})
+		t, judgeable := threshold[r.PrecisionLevel]
+		ds.add(r.Decision, r.PrecisionLevel, e <= t, judgeable)
+		if code != "" {
+			overall.add(r.Decision, r.PrecisionLevel, e <= t, judgeable)
+		}
 		get(byPrec, r.PrecisionLevel).add(e, r.PrecisionLevel)
 		get(byDecision, r.Decision).add(e, r.PrecisionLevel)
 		get(bySource, row.Source).add(e, r.PrecisionLevel)
@@ -203,6 +240,14 @@ func main() {
 	fmt.Println()
 
 	calibration(judged, total)
+	printDistricts(byDistrict, focus)
+	if *htmlOut != "" {
+		data := reportData{Snapshot: snap.Version, Split: *split, Truth: *goldenPaths, Total: total, Overall: overall}
+		if err := writeHTML(*htmlOut, filepath.Join(*dataDir, "geo", "districts.json"), byDistrict, focus, data); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("reporte por distrito: %s", *htmlOut)
+	}
 
 	if *split == "dev" && *examples > 0 {
 		sort.Slice(worsts, func(i, j int) bool { return worsts[i].e > worsts[j].e })

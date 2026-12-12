@@ -1,16 +1,16 @@
 # Estado del plan
 
-Corte: 2026-10-24. Referencia: `docs/plan.md`.
+Corte: 2026-12-12. Referencia: `docs/plan.md`.
 
 ## Resumen
 
-El MVP está construido de punta a punta en su versión inicial: normalizador, resolver, API, cola de revisión con mapa y ciclo de verificación. El error real ya está medido contra el GPS de entrega de producción (ADR 0005). **Lo que falta no es código: son las decisiones de la Fase 0** (sobre todo el error máximo aceptado) **y operadores reales.** Sin eso no se puede cerrar G2 ni G5.
+El MVP está construido de punta a punta en su versión inicial: normalizador, resolver, API, cola de revisión con mapa y ciclo de verificación. El error real está medido contra el GPS de entrega de producción (ADR 0005). **El trabajo va por distritos y el foco actual es Miraflores.** En Miraflores, AUTO_ACCEPT sigue sin errores con datos nuevos, pero ACCEPT_FLAGGED pasó de fallar en el 3.6 % al 15.4 % (medición del 2026-12-12). **Vuelve a haber trabajo de código antes de las decisiones de la Fase 0**, además de las decisiones mismas y de operadores reales. El resto de Lima está medido como referencia para cuando se abra el siguiente distrito.
 
 | Fase | Estado | Compuerta |
 |---|---|---|
 | F0 Línea base y decisiones | Parcial | **Bloqueada**: faltan decisiones de negocio |
 | F1 Normalizador y dataset de oro | Hecha (v0.9.0) | G1 cumplida en sintético (99.2 %); en real, 75.6 % en test sobre 45 filas con etiquetas sin revisión humana completa |
-| F2 Datos, snapshot y resolver | Hecha (v0) | Medida contra GPS oro: 0 % de error en AUTO_ACCEPT y 5.7 % en ACCEPT_FLAGGED (301 filas). **Falta fijar el error máximo** (F0) para darla por cumplida |
+| F2 Datos, snapshot y resolver | Hecha (v0) | En Miraflores (foco actual), con datos nuevos: 0 % de error en AUTO_ACCEPT y 15.4 % en ACCEPT_FLAGGED. Fuera de Miraflores AUTO_ACCEPT falla en el 8 %. **Falta fijar el error máximo** (F0) |
 | F3 Admin y verificación | Hecha (v0), con editor de calles y guía de operadores | Pendiente de operadores reales |
 | F4 Plataforma y observabilidad | Mayormente hecha | Falta despliegue en la nube elegida y la prueba de carga allí |
 | F5 Sombra y piloto | Herramientas de calibración listas (`geoeval`) | Requiere F0 y tráfico real |
@@ -36,10 +36,68 @@ El MVP está construido de punta a punta en su versión inicial: normalizador, r
 - **Alertas del pin:** fuera del distrito, lejos de la calle elegida y lejos de donde los números vecinos ubican el suyo. Guía de criterio en `docs/guia-operadores.md`.
 - **Auditoría contra GPS:** importar un CSV con coordenada de referencia manda a la cola los AUTO_ACCEPT fuera de umbral.
 - **Ciclo cerrado:** una dirección en REVIEW, resuelta por un operador, pasa a AUTO_ACCEPT en el snapshot siguiente. Verificado de punta a punta.
-- **Verdad de coordenadas:** GPS de entrega de producción importado (ADR 0005): 301 direcciones oro y 1,844 plata. `geoeval` mide el error por decisión, precisión y flag, la calibración del score y la curva riesgo-cobertura; `anchoreval` mide la ubicación reservando anclas.
+- **Verdad de coordenadas:** GPS de entrega de producción importado (ADR 0005) en dos periodos, de julio a diciembre de 2026: 2,048 direcciones oro y 20,000 plata. `geoeval` mide el error por decisión, precisión y flag, la calibración del score y la curva riesgo-cobertura; `anchoreval` mide la ubicación reservando anclas.
 - **Calidad:** CI con formato, `vet`, pruebas (incluida la integración con PostGIS), compuerta del dataset de oro y construcción de la imagen. Hook de pre-commit contra fugas de la muestra real.
 
-## Medición contra GPS de entrega
+## Medición contra GPS de entrega (2026-12-12)
+
+Segundo periodo de GPS de entrega: del 2026-10-15 al 2026-12-12, 63,649 entregas (el primero tenía 9,209 en 90 días). `gpsimport` da 1,660 direcciones oro y 19,003 plata (`data/private/golden_gps_v3_nuevo.csv`). Con los dos periodos juntos: 2,048 oro (`golden_gps_v3.csv`). El mismo `gpsimport` sobre el primer periodo reproduce exactamente las 301 oro de antes.
+
+### Miraflores (foco actual)
+
+`go run ./cmd/geoeval -golden data/private/golden_gps_v3_nuevo_miraflores.csv -quality oro -split all` (251 direcciones oro; mismo snapshot del 2026-10-16):
+
+| Decisión | Filas | Mediana | p90 | Error según umbral | Antes (2026-10-24) |
+|---|---:|---:|---:|---:|---:|
+| AUTO_ACCEPT | 23 | 20 m | 29 m | 0.0 % | 0.0 % |
+| ACCEPT_FLAGGED | 141 | 21 m | 69 m | 16.3 % | 5.2 % |
+| REVIEW | 87 | 188 m | 1128 m | 50.0 % | 44.4 % |
+
+| Se acepta sin revisión | Cobertura | Error según umbral |
+|---|---:|---:|
+| Solo AUTO_ACCEPT | 9.2 % | 0.0 % |
+| AUTO_ACCEPT y ACCEPT_FLAGGED | 65.3 % | 14.0 % |
+
+- En la partición test (79 filas, nunca usadas como anclas): 0 % en AUTO_ACCEPT (8 filas) y 15.4 % en ACCEPT_FLAGGED (39 filas). Antes eran 0 % y 3.6 %.
+- **AUTO_ACCEPT se sostiene**, pero con pocas filas: 23 en el periodo nuevo, 52 en total entre los dos periodos.
+- **ACCEPT_FLAGGED empeoró con direcciones que no se vieron al ajustar.** El 3.6 % de octubre salía de direcciones de un periodo que se usó para ajustar las reglas; el 15.4 % es lo que se espera de direcciones nuevas. Sus errores son sobre todo de 50 a 150 m (el 94 % queda a 150 m o menos): la calle suele ser la correcta y falla la ubicación del número sobre ella.
+- Entre los dos periodos hay unas 540 direcciones oro en Miraflores, suficientes para trabajar ACCEPT_FLAGGED sin sobreajustar a 300 filas.
+
+### Miraflores con la verdad GPS dentro del snapshot
+
+Hasta el 2026-12-12 el snapshot no usaba el GPS de entrega: solo tenía anclas de OSM y 16 pines de operador. `snapshotbuild -gps` suma ahora las direcciones oro de dev como direcciones verificadas y como anclas de su número (1,415 direcciones, 855 anclas). Medido en test, que sigue fuera del snapshot:
+
+| Miraflores, test | Snapshot 2026-10-16 | Snapshot con GPS |
+|---|---:|---:|
+| Sin revisión (cobertura) | 70.1 % | 80.9 % |
+| Error en AUTO_ACCEPT | 0.0 % (26) | 0.0 % (43) |
+| Error en ACCEPT_FLAGGED | 7.3 % (110) | 3.5 % (114) |
+| Error de todo lo que pasa sin revisión | 5.9 % | 2.5 % |
+
+Son 194 direcciones test de los dos periodos. Solo con las del periodo nuevo (79), ACCEPT_FLAGGED baja del 15.4 % al 4.1 %.
+
+El acierto de cada distrito sale en la tabla "Acierto por distrito" de `geoeval` y, con `-html`, en un mapa (ver `docs/runbook.md`). Con la partición test, solo Miraflores, Surco y Jesús María pasan de 30 filas sin revisión.
+
+### Toda Lima (referencia para los distritos siguientes)
+
+`go run ./cmd/geoeval -golden data/private/golden_gps_v3_nuevo.csv -quality oro -split test` (509 filas, la partición test nunca se usó como ancla):
+
+| Se acepta sin revisión | Cobertura | Error según umbral |
+|---|---:|---:|
+| Solo AUTO_ACCEPT | 6.5 % | 6.1 % |
+| AUTO_ACCEPT y ACCEPT_FLAGGED | 45.6 % | 22.0 % |
+
+Con `-split all` (1,660 filas) da casi lo mismo: 6.5 % y 22.1 %.
+
+- **Mezcla de distritos.** En julio-octubre el 68 % de las entregas iba a Miraflores; en el periodo nuevo es el 16 % y el resto se reparte por toda Lima.
+- **La verdad no cambió; cambió la muestra.** Las 10 direcciones oro que están en los dos periodos caen a 8 m de mediana entre una medición y otra. La separación entre la llegada y la entrega en la app es igual o menor que antes (mediana de 14 a 27 m por mes).
+- **Tampoco depende del cliente.** Las dos cuentas con más entregas ya estaban en la medición anterior y hoy dan 22 % y 21 % hasta ACCEPT_FLAGGED.
+- **Por distrito** (hasta ACCEPT_FLAGGED): Miraflores 14 %, San Isidro 8 %, Surquillo 10 %, Santiago de Surco 26 %, Jesús María 20 %, San Juan de Lurigancho 61 %, San Borja 40 %, Comas 36 %. Fuera de Miraflores, AUTO_ACCEPT falla en 7 de 85 direcciones (8.2 %).
+- **Los errores son sobre todo de 50 a 150 m.** En ACCEPT_FLAGGED, el 91 % queda a 150 m o menos, pero solo el 66 % a 50 m. El problema está más en la ubicación sobre la calle (interpolación, cuadras, anclas) que en elegir la calle equivocada.
+- **El score sigue sin ser una probabilidad:** con score 1.00 acierta el 67 %.
+- **Ningún flag explica el error por sí solo:** todos los frecuentes fallan entre el 20 % y el 31 %.
+
+### Medición anterior (2026-10-24, 299 de 301 direcciones en Miraflores)
 
 `go run ./cmd/geoeval -golden data/private/golden_gps_v2.csv -quality oro -split all` (snapshot del 2026-10-16, 301 direcciones oro):
 
@@ -49,25 +107,29 @@ El MVP está construido de punta a punta en su versión inicial: normalizador, r
 | AUTO_ACCEPT y ACCEPT_FLAGGED | 67.8 % | 4.9 % |
 
 - En la partición test (97 filas, nunca usadas como anclas) los números se sostienen: 0 % en AUTO_ACCEPT y 3.6 % en ACCEPT_FLAGGED.
-- La verdad plata (1,844 filas) da errores mucho mayores en ACCEPT_FLAGGED (28.5 % en test). Sirve para encontrar casos, no para medir: buena parte de su error es del GPS, marcado desde otro punto.
+- La verdad plata (1,844 filas) da errores mucho mayores en ACCEPT_FLAGGED (28.5 % en test). Sirve para encontrar casos, no para medir. Se suponía que buena parte de ese error venía del GPS; la medición del 2026-12-12, con un 22-25 % en oro, indica que era sobre todo del resolver.
 - **El score no es una probabilidad.** Con score 1.00 acierta el 88 %; con 0.80-0.90, el 82 %. La decisión discrimina mejor que el score. Para calibrarlo hace falta más verdad oro.
 - Ningún flag de ACCEPT_FLAGGED concentra el error: el peor (`ABBREVIATION_EXPANDED`) falla en el 9.8 % de 41 filas. Endurecer reglas con 301 filas sería sobreajuste.
 
-## Bloqueos (no dependen del código)
+## Pendientes y bloqueos
 
-1. **Decisiones de la Fase 0:**
-   - el error máximo aceptado por nivel de precisión: con él se decide si ACCEPT_FLAGGED (4.9 % de error, 58 puntos más de cobertura) puede pasar sin revisión;
+El primero es de código; los demás no dependen del código.
+
+1. **Error de ACCEPT_FLAGGED en Miraflores:** 3.5 % en test con el snapshot con GPS, que todavía no está publicado. Falta publicarlo y revisar uno por uno los errores que quedan. Fuera de Miraflores, AUTO_ACCEPT falla en el 8 %: hay que resolverlo antes de abrir el siguiente distrito.
+2. **Decisiones de la Fase 0:**
+   - el error máximo aceptado por nivel de precisión: con él se decide qué decisiones pasan sin revisión una vez corregido el error del punto 1;
    - quién opera la cola y con qué capacidad;
    - la nube y la región;
    - la comparación contra geocoders comerciales (requiere cuentas y presupuesto);
    - la confirmación del uso de ChatGPT con las direcciones de la muestra.
-2. **Más verdad oro:** 301 direcciones alcanzan para medir por decisión, no por distrito ni para calibrar el score. Hace falta otro periodo de GPS de entrega.
-3. **Revisión humana del etiquetado:** las 16 dudas en `data/private/dudas_etiquetado_v1.xlsx`.
-4. **Segunda muestra real**, de otro periodo, para medir el parseo sin el sobreajuste de la primera.
-5. **Mapa base con licencia para producción:** el admin usa teselas de OSM, que solo sirven para desarrollo.
+3. **Verdad oro:** con 2,048 direcciones ya se puede medir por distrito y calibrar el score. Conviene sacar un periodo nuevo cada mes o dos con `private/gps_entregas.sql`.
+4. **Revisión humana del etiquetado:** las 16 dudas en `data/private/dudas_etiquetado_v1.xlsx`.
+5. **Segunda muestra real**, de otro periodo, para medir el parseo sin el sobreajuste de la primera.
+6. **Mapa base con licencia para producción:** el admin usa teselas de OSM, que solo sirven para desarrollo.
 
 ## Riesgos abiertos
 
-- La cobertura de AUTO_ACCEPT es baja: 9.6 % contra el GPS oro. Con ACCEPT_FLAGGED llega al 68 %; que pase sin revisión es una decisión de negocio, no técnica.
+- La cobertura de AUTO_ACCEPT es baja: 9.2 % en Miraflores. Que ACCEPT_FLAGGED pase sin revisión no está en discusión mientras falle en el 15 %.
+- Al abrir otros distritos, AUTO_ACCEPT no se sostiene igual que en Miraflores (falla en el 8 % fuera de él). Cada distrito nuevo necesita su propia medición antes de activarse.
 - En la periferia, OSM tiene pocas calles y pocas anclas. Ahí habrá más revisión hasta que el admin complete los datos.
 - El admin enlaza a Google Maps y Street View para mirar; sus términos no permiten copiar coordenadas. La guía de operadores lo prohíbe, pero no hay control técnico.

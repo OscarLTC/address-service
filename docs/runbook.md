@@ -4,15 +4,15 @@ Procedimientos de operación del servicio. Plano de datos: `cmd/resolver`. Plano
 
 ## Publicar un snapshot nuevo
 
-1. Construir el snapshot desde OSM y las direcciones verificadas:
+1. Construir el snapshot desde OSM, el GPS de entrega oro (salvo la partición test) y las direcciones verificadas de la base:
    ```bash
-   go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -db "$DATABASE_URL"
+   go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -gps data/private/golden_gps_v3.csv -db "$DATABASE_URL"
    ```
-2. Revisar el resultado antes de publicar. Comparar contra la versión anterior:
+2. Revisar el resultado antes de publicar. Comparar contra la versión anterior, por distrito, sobre la partición test del GPS de entrega:
    ```bash
-   go run ./cmd/geoeval -snapshot data/snapshot/lima.snap
+   go run ./cmd/geoeval -snapshot data/snapshot/lima.snap -golden data/private/golden_gps_v3.csv -quality oro -split test      -html data/private/reportes/acierto_distritos.html
    ```
-   No publicar si sube el error en AUTO_ACCEPT o si baja mucho el número de calles o anclas.
+   No publicar si sube el error en AUTO_ACCEPT, si baja el acierto del distrito en foco o si baja mucho el número de calles o anclas. El reporte HTML muestra el mapa de acierto por distrito; solo lleva cifras agregadas.
 3. Cargar la misma versión en la base, para que el admin y la base coincidan:
    ```bash
    go run ./cmd/dbload -snapshot data/snapshot/lima.snap
