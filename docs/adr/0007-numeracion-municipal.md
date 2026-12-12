@@ -10,12 +10,13 @@ Los términos de GEOIDEP - GEOPERÚ (https://www.geoidep.gob.pe/static/docs/term
 
 1. `cmd/catastrofetch` descarga la numeración y las vías en páginas de 1,000 con pausa entre páginas, a `data/catastro/<ubigeo>/` (no se versiona, como `data/osm/`).
 2. `snapbuild` suma cada número de una puerta principal y sin letra como ancla de la calle del snapshot con el mismo nombre; si el nombre no coincide (el catastro usa el nombre completo: "Av. José A. Larco"), la calle cercana cuyas palabras están todas en el otro nombre. El número de catastro reemplaza al ancla de OSM con el mismo número. El GPS de entrega y los pines de operador siguen por encima.
-3. El snapshot lleva la atribución en `meta.source_catastro`. Cualquier producto que muestre o entregue estos datos cita a la Municipalidad de Miraflores y a GEOPERÚ.
-4. Los datos del catastro no se suben a OpenStreetMap: eso necesitaría un permiso explícito compatible con la ODbL.
+3. Las vías del catastro que OSM no tiene (ni con el mismo nombre ni, cerca, con un nombre de las mismas palabras y la misma clase de vía) entran como calles con su trazo. El nombre oficial de cada vía queda como alias de su calle y se quita como alias de cualquier otra calle del distrito: un nombre antiguo en OSM no compite con el vigente.
+4. El snapshot lleva la atribución en `meta.source_catastro`. Cualquier producto que muestre o entregue estos datos cita a la Municipalidad de Miraflores y a GEOPERÚ.
+5. Los datos del catastro no se suben a OpenStreetMap: eso necesitaría un permiso explícito compatible con la ODbL.
 
 **Consecuencias.**
 
-- Miraflores, validación cruzada contra 612 direcciones con GPS oro: el acierto de lo que pasa sin revisión sube del 97.0 % al 99.8 %, lo que pasa sin revisión del 80.7 % al 87.9 % y AUTO_ACCEPT pasa de 131 a 437 direcciones, todas correctas.
+- Miraflores, validación cruzada contra 612 direcciones con GPS oro: lo resuelto bien sin revisión sube del 78.3 % al 90.8 % y el acierto de lo que pasa sin revisión, del 97.0 % al 99.8 %.
 - La calidad depende de la municipalidad. Hay que volver a descargar de vez en cuando y medir antes de publicar.
 - El punto 5 de los términos habla de uso "para fines de apoyo a la gestión pública, investigación y análisis territorial" y el punto 7 permite servicios de valor añadido. Antes de usarlo con clientes externos conviene confirmarlo por escrito con la municipalidad.
 - Otros distritos que publiquen su numeración se suman con otro directorio en `-catastro`, sin código nuevo si las capas tienen la misma forma.

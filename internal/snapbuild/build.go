@@ -150,6 +150,13 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 		}
 		log.Printf("calles trazadas a mano: %d", n)
 	}
+	for _, dir := range o.CatastroDirs {
+		st, err := b.loadCatastroStreets(dir)
+		if err != nil {
+			return nil, fmt.Errorf("vías del catastro %s: %w", dir, err)
+		}
+		log.Printf("vías del catastro %s: %v", dir, st)
+	}
 	split := b.finalize()
 	log.Printf("cruces: %d", b.addCrossings())
 	log.Printf("calles: %d en %d nombres (%d nombres con homónimas separadas; %d alias de OSM; ways leídos %d, sin distrito %d, omitidos %d)",
@@ -696,6 +703,26 @@ func nameWords(key string) map[string]bool {
 	return out
 }
 
+// kindWords son palabras que dicen qué clase de vía es: "Bajada Balta" no es el
+// "Malecón Balta" aunque comparta el apellido.
+var kindWords = map[string]bool{"BAJADA": true, "PROLONGACION": true, "PASAJE": true, "PARQUE": true, "PLAZA": true,
+	"OVALO": true, "MALECON": true, "ALAMEDA": true, "PASEO": true, "BOULEVARD": true, "CALLEJON": true, "PSJE": true}
+
+// sameName indica si dos nombres de calle son el mismo escrito más largo o más
+// corto: las palabras de uno están todas en el otro y no difieren en la clase de vía.
+func sameName(a, b string) bool {
+	wa, wb := nameWords(a), nameWords(b)
+	if len(wa) == 0 || len(wb) == 0 || !(subset(wa, wb) || subset(wb, wa)) {
+		return false
+	}
+	for w := range kindWords {
+		if wa[w] != wb[w] {
+			return false
+		}
+	}
+	return true
+}
+
 func subset(a, b map[string]bool) bool {
 	for w := range a {
 		if !b[w] {
@@ -708,17 +735,9 @@ func subset(a, b map[string]bool) bool {
 // sameNameNear devuelve las calles del distrito a menos de anchorDistance de p
 // cuyas palabras significativas están todas en el nombre dado, o al revés.
 func (b *builder) sameNameNear(ubigeo, display string, p geo.Point) []*snapshot.Street {
-	want := nameWords(txt.Key(display))
-	if len(want) == 0 {
-		return nil
-	}
 	var out []*snapshot.Street
 	for _, s := range b.streets {
-		if s.Ubigeo != ubigeo {
-			continue
-		}
-		have := nameWords(s.Key)
-		if len(have) == 0 || !(subset(have, want) || subset(want, have)) {
+		if s.Ubigeo != ubigeo || !sameName(txt.Key(display), s.Key) {
 			continue
 		}
 		if _, d := nearest(p, []*snapshot.Street{s}); d <= anchorDistance {
@@ -726,6 +745,125 @@ func (b *builder) sameNameNear(ubigeo, display string, p geo.Point) []*snapshot.
 		}
 	}
 	return out
+}
+
+// loadCatastroStreets suma las vías del catastro que OSM no tiene: ni con el mismo
+// nombre ni, cerca, con un nombre de las mismas palabras. Entran con el nombre
+// oficial y su trazo; así la numeración municipal y los textos de los clientes
+// encuentran su calle ("Enrique Palacios" caía en otra calle por un alias de OSM).
+func (b *builder) loadCatastroStreets(dir string) (map[string]int, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "vias.geojson"))
+	if err != nil {
+		return nil, err
+	}
+	var fc struct {
+		Features []struct {
+			Geometry struct {
+				Type        string          `json:"type"`
+				Coordinates json.RawMessage `json:"coordinates"`
+			} `json:"geometry"`
+			Properties map[string]any `json:"properties"`
+		} `json:"features"`
+	}
+	if err := json.Unmarshal(data, &fc); err != nil {
+		return nil, err
+	}
+	st := map[string]int{}
+	for _, f := range fc.Features {
+		name, _ := f.Properties["nomenclatura"].(string)
+		var lines [][][]float64
+		switch f.Geometry.Type {
+		case "MultiLineString":
+			_ = json.Unmarshal(f.Geometry.Coordinates, &lines)
+		case "LineString":
+			var l [][]float64
+			if json.Unmarshal(f.Geometry.Coordinates, &l) == nil {
+				lines = [][][]float64{l}
+			}
+		}
+		var geom [][]geo.Point
+		for _, l := range lines {
+			var line []geo.Point
+			for _, c := range l {
+				if len(c) >= 2 {
+					line = append(line, geo.Point{c[0], c[1]})
+				}
+			}
+			if len(line) >= 2 {
+				geom = append(geom, line)
+			}
+		}
+		if len(geom) == 0 || strings.TrimSpace(name) == "" {
+			st["sin_nombre_o_trazo"]++
+			continue
+		}
+		typ, display := b.streetName(name)
+		if display == "" {
+			st["nombre_no_parseable"]++
+			continue
+		}
+		mid := geom[0][len(geom[0])/2]
+		codes := b.districts.Locate(mid)
+		if len(codes) != 1 {
+			st["sin_distrito"]++
+			continue
+		}
+		ubigeo := codes[0]
+		k := streetKey(ubigeo, typ, txt.Key(display))
+		// El nombre oficial de la municipalidad deja de ser alias de otra calle: un
+		// nombre antiguo en OSM ("Enrique Palacios" como alias de Atahualpa) no
+		// puede competir con la calle que hoy lleva ese nombre.
+		owner := b.groups[k]
+		if owner != nil {
+			st["ya_en_osm"]++
+		} else if owner = b.groupWithSameWordsNear(ubigeo, display, mid); owner != nil {
+			st["ya_en_osm_con_otro_nombre"]++
+			owner.aliases[txt.Key(display)] = true
+		}
+		st["alias_quitado_a_otra_calle"] += b.dropAliasElsewhere(ubigeo, txt.Key(display), owner)
+		if owner != nil {
+			continue
+		}
+		code := fmt.Sprint(f.Properties["cod_via"])
+		grp := &group{ubigeo: ubigeo, typ: typ, display: display, aliases: map[string]bool{}}
+		b.groups[k] = grp
+		b.order = append(b.order, k)
+		b.dropAliasElsewhere(ubigeo, txt.Key(display), grp)
+		for i, line := range geom {
+			grp.lines = append(grp.lines, line)
+			grp.refs = append(grp.refs, "c"+code+"-"+strconv.Itoa(i))
+		}
+		st["nueva"]++
+	}
+	return st, nil
+}
+
+// dropAliasElsewhere quita el alias key de las calles del distrito que no son keep.
+func (b *builder) dropAliasElsewhere(ubigeo, key string, keep *group) int {
+	n := 0
+	for _, g := range b.groups {
+		if g != keep && g.ubigeo == ubigeo && g.aliases[key] {
+			delete(g.aliases, key)
+			n++
+		}
+	}
+	return n
+}
+
+// groupWithSameWordsNear devuelve, antes de consolidar, una calle del distrito a
+// menos de anchorDistance de p con un nombre de las mismas palabras.
+func (b *builder) groupWithSameWordsNear(ubigeo, display string, p geo.Point) *group {
+	for _, g := range b.groups {
+		if g.ubigeo != ubigeo || !sameName(txt.Key(display), txt.Key(g.display)) {
+			continue
+		}
+		for _, l := range g.lines {
+			if geo.LineDistanceM(p, l) <= anchorDistance {
+				return g
+			}
+		}
+	}
+	return nil
 }
 
 // midpoint devuelve el punto medio del primer tramo de una línea o el punto.

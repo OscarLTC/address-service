@@ -10,7 +10,7 @@ El MVP está construido de punta a punta en su versión inicial: normalizador, r
 |---|---|---|
 | F0 Línea base y decisiones | Parcial | **Bloqueada**: faltan decisiones de negocio |
 | F1 Normalizador y dataset de oro | Hecha (v0.9.0) | G1 cumplida en sintético (99.2 %); en real, 75.6 % en test sobre 45 filas con etiquetas sin revisión humana completa |
-| F2 Datos, snapshot y resolver | Hecha (v0) | Miraflores (foco), con validación cruzada sobre 612 direcciones y la numeración municipal: 99.8 % de acierto en lo que pasa sin revisión (87.9 % de las direcciones), AUTO_ACCEPT 437 de 437. **Falta fijar el error máximo** (F0) |
+| F2 Datos, snapshot y resolver | Hecha (v0) | Miraflores (foco), con validación cruzada sobre 612 direcciones y el catastro municipal: 90.8 % se resuelve bien sin revisión; de lo que pasa sin revisión (91.0 %) acierta el 99.8 %. **Falta fijar el error máximo** (F0) |
 | F3 Admin y verificación | Hecha (v0), con editor de calles y guía de operadores | Pendiente de operadores reales |
 | F4 Plataforma y observabilidad | Mayormente hecha | Falta despliegue en la nube elegida y la prueba de carga allí |
 | F5 Sombra y piloto | Herramientas de calibración listas (`geoeval`) | Requiere F0 y tráfico real |
@@ -110,7 +110,15 @@ El catastro de Miraflores publica 33,957 números de puerta en su GeoServer (tam
 | Acierto de lo que pasa sin revisión | 97.0 % | 99.8 % |
 | AUTO_ACCEPT | 131 de 131 | 437 de 437 |
 
-Queda un error sin revisión (74 m). Las 74 direcciones que van a revisión son sobre todo calles ambiguas (37) y calles que no se encuentran (19): es lo siguiente a trabajar para acercarse al 100 %.
+Después se sumaron también las **vías del catastro**: las 67 que OSM no tiene con su nombre entran con su trazo oficial, y el nombre oficial de cada vía pasa a ser alias de su calle y deja de serlo de otra (OSM tenía "Enrique Palacios" como alias de Atahualpa, y 15 direcciones caían ahí).
+
+| Miraflores, validación cruzada (612) | Con numeración | Con numeración y vías |
+|---|---:|---:|
+| Bien resuelto sin revisión | 87.7 % | 90.8 % |
+| Pasa sin revisión | 87.9 % | 91.0 % |
+| Acierto de lo que pasa sin revisión | 99.8 % | 99.8 % |
+
+El único error sin revisión está en la calle correcta, en la puerta del catastro, y el GPS queda a 68 m: un edificio alto con ingreso por otro frente. Las 56 direcciones que van a revisión son calles ambiguas (23), calles que no se encuentran (12, casi todas nombres que el texto abrevia distinto: "Gnrl", "Cap.", "Cmdte") y números fuera del rango conocido de su calle (9).
 
 ### Toda Lima (referencia para los distritos siguientes)
 
@@ -149,7 +157,7 @@ Con `-split all` (1,660 filas) da casi lo mismo: 6.5 % y 22.1 %.
 
 El primero es de código; los demás no dependen del código.
 
-1. **Lo que va a revisión en Miraflores** (12 % de las direcciones): calles ambiguas y calles que no se encuentran. Confirmar por escrito con la municipalidad el uso de su numeración con clientes (ADR 0007). Antes de abrir el siguiente distrito, ver si su municipalidad publica la numeración y medir en la página Acierto. Fuera de Miraflores, AUTO_ACCEPT falla en el 8 %: hay que resolverlo antes de abrir el siguiente distrito.
+1. **Lo que va a revisión en Miraflores** (9 % de las direcciones): calles ambiguas, títulos abreviados ("Gnrl", "Cap.", "Cmdte") y números fuera del rango conocido. Confirmar por escrito con la municipalidad el uso de su numeración con clientes (ADR 0007). Antes de abrir el siguiente distrito, ver si su municipalidad publica la numeración y medir en la página Acierto. Fuera de Miraflores, AUTO_ACCEPT falla en el 8 %: hay que resolverlo antes de abrir el siguiente distrito.
 2. **Decisiones de la Fase 0:**
    - el error máximo aceptado por nivel de precisión: con él se decide qué decisiones pasan sin revisión una vez corregido el error del punto 1;
    - quién opera la cola y con qué capacidad;

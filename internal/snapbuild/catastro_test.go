@@ -16,12 +16,11 @@ func TestSameNameWords(t *testing.T) {
 		{"MARISCAL OSCAR R BENAVIDES", "ALFREDO BENAVIDES", false},
 		{"GENERAL RECAVARREN", "GENERAL FEDERICO RECAVARREN", true},
 		{"DE LA MERCED", "LA MERCED", true},
-		{"2", "4", false}, // sin palabras significativas no hay coincidencia
+		{"2", "4", false},                // sin palabras significativas no hay coincidencia
+		{"BAJADA BALTA", "BALTA", false}, // otra clase de vía
 	}
 	for _, c := range cases {
-		a, b := nameWords(c.a), nameWords(c.b)
-		got := len(a) > 0 && len(b) > 0 && (subset(a, b) || subset(b, a))
-		if got != c.want {
+		if got := sameName(c.a, c.b); got != c.want {
 			t.Errorf("%q y %q: %v, se esperaba %v", c.a, c.b, got, c.want)
 		}
 	}
