@@ -722,9 +722,9 @@ SYN-n9254911194-2,synthetic,Av Defensores del Morro N° 4263 - Chorrillos,,,,AVE
 OSM-n9986470985,osm_addr,Avenida Alameda Premio Real 422,Chorrillos,Lima,Lima,AVENIDA,ALAMEDA PREMIO REAL,422,,,,150108,-12.206148,-77.003023,osm_unverified,,dev,addr:street y addr:housenumber de OSM
 SYN-n9986470985-1,synthetic,Av Alameda Premio Real nro. 422 Int 4B - Chorrillos,,Lima,,AVENIDA,ALAMEDA PREMIO REAL,422,,,,150108,-12.206148,-77.003023,osm_unverified,,dev,tipo=Av;num=nro.;interior;loc=mixta
 SYN-n9986470985-2,synthetic,"AV. ALAMEDA PREMIO REAL NRO 422, CHORRILLOS, LIMA",,,,AVENIDA,ALAMEDA PREMIO REAL,422,,,,150108,-12.206148,-77.003023,osm_unverified,,dev,tipo=av.;num=Nro;loc=dist_prov;mayusculas;sin_tildes
-OSM-w318183763,osm_addr,Avenida Malecón Montarela 224,Chorrillos,Lima,Lima,AVENIDA,MALECON MONTARELA,224,,,,150108,-12.164641,-77.024341,osm_unverified,,dev,addr:street y addr:housenumber de OSM
-SYN-w318183763-1,synthetic,AV. MALECON MONTARELA NRO 224,Chorrillos,,,AVENIDA,MALECON MONTARELA,224,,,,150108,-12.164641,-77.024341,osm_unverified,,dev,tipo=AV.;num=Nro;loc=campo;mayusculas;sin_tildes
-SYN-w318183763-2,synthetic,"AV. Malecon Montarela nro. 224, Chorrillos, Lima, Lima",,,,AVENIDA,MALECON MONTARELA,224,,,,150108,-12.164641,-77.024341,osm_unverified,,dev,tipo=AV.;num=nro.;loc=dist_prov_dep;sin_tildes
+OSM-w318183763,osm_addr,Avenida Malecón Montarela 224,Chorrillos,Lima,Lima,MALECON,MONTARELA,224,,,,150108,-12.164641,-77.024341,osm_unverified,,dev,addr:street y addr:housenumber de OSM
+SYN-w318183763-1,synthetic,AV. MALECON MONTARELA NRO 224,Chorrillos,,,MALECON,MONTARELA,224,,,,150108,-12.164641,-77.024341,osm_unverified,,dev,tipo=AV.;num=Nro;loc=campo;mayusculas;sin_tildes
+SYN-w318183763-2,synthetic,"AV. Malecon Montarela nro. 224, Chorrillos, Lima, Lima",,,,MALECON,MONTARELA,224,,,,150108,-12.164641,-77.024341,osm_unverified,,dev,tipo=AV.;num=nro.;loc=dist_prov_dep;sin_tildes
 OSM-w436794475,osm_addr,Avenida Fernando Teran 258,Chorrillos,Lima,Lima,AVENIDA,FERNANDO TERAN,258,,,,150108,-12.172448,-77.019316,osm_unverified,,test,addr:street y addr:housenumber de OSM
 SYN-w436794475-1,synthetic,AV. Fernando Teran N°258 Chorrillos,,,,AVENIDA,FERNANDO TERAN,258,,,,150108,-12.172448,-77.019316,osm_unverified,,test,tipo=AV.;num=N°;loc=espacio
 SYN-w436794475-2,synthetic,AV. FERNANDO TERAN N° 258 PISO 2 - CHORRILLOS,,,,AVENIDA,FERNANDO TERAN,258,,,,150108,-12.172448,-77.019316,osm_unverified,,test,tipo=AV.;num=N°;interior;loc=guion;mayusculas
@@ -734,12 +734,12 @@ SYN-w436797865-2,synthetic,"calle Santa Teresa Nro. 264, Chorrillos, Lima, Lima"
 OSM-w436797866,osm_addr,Calle Santa Teresa 212,Chorrillos,Lima,Lima,CALLE,SANTA TERESA,212,,,,150108,-12.165288,-77.024756,osm_unverified,,dev,addr:street y addr:housenumber de OSM
 SYN-w436797866-1,synthetic,"Ca. Santa Teresa N° 212, Chorrillos",,,,CALLE,SANTA TERESA,212,,,,150108,-12.165288,-77.024756,osm_unverified,,dev,tipo=Ca.;num=N°;loc=coma;sin_tildes
 SYN-w436797866-2,synthetic,"cll sta. teresa #212 int 4b, chorrillos, lima, lima",,,,CALLE,SANTA TERESA,212,,,,150108,-12.165288,-77.024756,osm_unverified,,dev,titulo_abreviado;tipo=Cll;num=#;interior;loc=dist_prov_dep;minusculas
-OSM-w436945253,osm_addr,Avenida Malecón Miguel Grau 1395,Chorrillos,Lima,Lima,AVENIDA,MALECON MIGUEL GRAU,1395,,,,150108,-12.167583,-77.033132,osm_unverified,,dev,addr:street y addr:housenumber de OSM
-SYN-w436945253-1,synthetic,Av Malecón Miguel Grau 1395 Of. 502,Chorrillos,,,AVENIDA,MALECON MIGUEL GRAU,1395,,,,150108,-12.167583,-77.033132,osm_unverified,,dev,tipo=Av;interior;loc=campo
-SYN-w436945253-2,synthetic,Av. Malecon Miguel Grau N°1395 Dpto 1203 - Chorrillos,,,,AVENIDA,MALECON MIGUEL GRAU,1395,,,,150108,-12.167583,-77.033132,osm_unverified,,dev,tipo=Av.;num=N°;interior;loc=guion;sin_tildes
-OSM-w436945254,osm_addr,Avenida Malecón Miguel Grau 1321,Chorrillos,Lima,Lima,AVENIDA,MALECON MIGUEL GRAU,1321,,,,150108,-12.167834,-77.032462,osm_unverified,,dev,addr:street y addr:housenumber de OSM
-SYN-w436945254-1,synthetic,Avenida Malecon Miguel Grau nro. 1321 - Chorrillos,,Lima,,AVENIDA,MALECON MIGUEL GRAU,1321,,,,150108,-12.167834,-77.032462,osm_unverified,,dev,tipo=Avenida;num=nro.;loc=mixta;sin_tildes
-SYN-w436945254-2,synthetic,"AV. Malecón Miguel Grau Nro. 1321, Chorrillos, Lima, Lima",,,,AVENIDA,MALECON MIGUEL GRAU,1321,,,,150108,-12.167834,-77.032462,osm_unverified,,dev,tipo=AV.;num=Nro.;loc=dist_prov_dep
+OSM-w436945253,osm_addr,Avenida Malecón Miguel Grau 1395,Chorrillos,Lima,Lima,MALECON,MIGUEL GRAU,1395,,,,150108,-12.167583,-77.033132,osm_unverified,,dev,addr:street y addr:housenumber de OSM
+SYN-w436945253-1,synthetic,Av Malecón Miguel Grau 1395 Of. 502,Chorrillos,,,MALECON,MIGUEL GRAU,1395,,,,150108,-12.167583,-77.033132,osm_unverified,,dev,tipo=Av;interior;loc=campo
+SYN-w436945253-2,synthetic,Av. Malecon Miguel Grau N°1395 Dpto 1203 - Chorrillos,,,,MALECON,MIGUEL GRAU,1395,,,,150108,-12.167583,-77.033132,osm_unverified,,dev,tipo=Av.;num=N°;interior;loc=guion;sin_tildes
+OSM-w436945254,osm_addr,Avenida Malecón Miguel Grau 1321,Chorrillos,Lima,Lima,MALECON,MIGUEL GRAU,1321,,,,150108,-12.167834,-77.032462,osm_unverified,,dev,addr:street y addr:housenumber de OSM
+SYN-w436945254-1,synthetic,Avenida Malecon Miguel Grau nro. 1321 - Chorrillos,,Lima,,MALECON,MIGUEL GRAU,1321,,,,150108,-12.167834,-77.032462,osm_unverified,,dev,tipo=Avenida;num=nro.;loc=mixta;sin_tildes
+SYN-w436945254-2,synthetic,"AV. Malecón Miguel Grau Nro. 1321, Chorrillos, Lima, Lima",,,,MALECON,MIGUEL GRAU,1321,,,,150108,-12.167834,-77.032462,osm_unverified,,dev,tipo=AV.;num=Nro.;loc=dist_prov_dep
 OSM-w436945255,osm_addr,Avenida Lozano La Rosa 197,Chorrillos,Lima,Lima,AVENIDA,LOZANO LA ROSA,197,,,,150108,-12.168223,-77.031139,osm_unverified,,dev,addr:street y addr:housenumber de OSM
 SYN-w436945255-1,synthetic,"Lozano La Rosa # 197, Chorrillos",,,,,LOZANO LA ROSA,197,,,,150108,-12.168223,-77.031139,osm_unverified,,dev,tipo_omitido;num=#;loc=coma;sin_tildes
 SYN-w436945255-2,synthetic,"av. Lozano La Rosa #197 Of. 502, Chorrillos, Lima, Lima",,,,AVENIDA,LOZANO LA ROSA,197,,,,150108,-12.168223,-77.031139,osm_unverified,,dev,tipo=av.;num=#;interior;loc=dist_prov_dep
@@ -761,9 +761,9 @@ SYN-w568396654-2,synthetic,Calle Leopoldo Arias 200 - Chorrillos,,Lima,,CALLE,LE
 OSM-n4433593233,osm_addr,Avenida Nueva Toledo 200B,Cieneguilla,Lima,Lima,AVENIDA,NUEVA TOLEDO,200B,,,,150109,-12.119091,-76.813915,osm_unverified,,test,addr:street y addr:housenumber de OSM
 SYN-n4433593233-1,synthetic,AVDA. NUEVA TOLEDO Nº 200B CIENEGUILLA,,,,AVENIDA,NUEVA TOLEDO,200B,,,,150109,-12.119091,-76.813915,osm_unverified,,test,tipo=Avda.;num=Nº;loc=espacio;mayusculas;sin_tildes
 SYN-n4433593233-2,synthetic,Av. Nueva Toledo 200-B Piso 2 - Cieneguilla,,,,AVENIDA,NUEVA TOLEDO,200B,,,,150109,-12.119091,-76.813915,osm_unverified,,test,tipo=Av.;interior;loc=guion;sin_tildes
-OSM-n5641941022,osm_addr,Avenida Malecón Lurín 25,Cieneguilla,Lima,Lima,AVENIDA,MALECON LURIN,25,,,,150109,-12.113603,-76.806099,osm_unverified,,test,addr:street y addr:housenumber de OSM
-SYN-n5641941022-1,synthetic,Avenida Malecon Lurin N°25,Cieneguilla,,,AVENIDA,MALECON LURIN,25,,,,150109,-12.113603,-76.806099,osm_unverified,,test,tipo=Avenida;num=N°;loc=campo;sin_tildes
-SYN-n5641941022-2,synthetic,Av.Malecón Lurín 25 Cieneguilla,,,,AVENIDA,MALECON LURIN,25,,,,150109,-12.113603,-76.806099,osm_unverified,,test,tipo=Av.;tipo_pegado;loc=espacio
+OSM-n5641941022,osm_addr,Avenida Malecón Lurín 25,Cieneguilla,Lima,Lima,MALECON,LURIN,25,,,,150109,-12.113603,-76.806099,osm_unverified,,test,addr:street y addr:housenumber de OSM
+SYN-n5641941022-1,synthetic,Avenida Malecon Lurin N°25,Cieneguilla,,,MALECON,LURIN,25,,,,150109,-12.113603,-76.806099,osm_unverified,,test,tipo=Avenida;num=N°;loc=campo;sin_tildes
+SYN-n5641941022-2,synthetic,Av.Malecón Lurín 25 Cieneguilla,,,,MALECON,LURIN,25,,,,150109,-12.113603,-76.806099,osm_unverified,,test,tipo=Av.;tipo_pegado;loc=espacio
 OSM-n6812638893,osm_addr,Calle Quillapampa 21,Cieneguilla,Lima,Lima,CALLE,QUILLAPAMPA,21,,,,150109,-12.096571,-76.780070,osm_unverified,,dev,addr:street y addr:housenumber de OSM
 SYN-n6812638893-1,synthetic,"Cll Quillapampa #21, Cieneguilla, Lima, Lima",,,,CALLE,QUILLAPAMPA,21,,,,150109,-12.096571,-76.780070,osm_unverified,,dev,tipo=Cll;num=#;loc=dist_prov_dep
 SYN-n6812638893-2,synthetic,"Cl. Quillapampa #21, Cieneguilla, Lima, Lima",,,,CALLE,QUILLAPAMPA,21,,,,150109,-12.096571,-76.780070,osm_unverified,,dev,tipo=Cl.;num=#;loc=dist_prov_dep;sin_tildes

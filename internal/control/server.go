@@ -39,7 +39,13 @@ type Server struct {
 	resolver *resolver.Resolver
 	tokens   map[string]Operator // sha256(token) -> operador
 	logger   *slog.Logger
+	// districts da nombres y límites a la vista de acierto (opcional).
+	districts *geo.Districts
+	accuracy  *accuracyJob
 }
+
+// SetDistricts da al admin los límites distritales para la vista de acierto.
+func (s *Server) SetDistricts(d *geo.Districts) { s.districts = d }
 
 // NewServer crea el servidor del admin.
 func NewServer(store *Store, res *resolver.Resolver, tokenHashes map[string]Operator, logger *slog.Logger) *Server {
@@ -65,6 +71,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /admin/api/tickets/{id}", s.auth(http.HandlerFunc(s.getTicket)))
 	mux.Handle("POST /admin/api/tickets/{id}/resolve", s.auth(http.HandlerFunc(s.resolve)))
 	s.editorRoutes(mux)
+	s.accuracyRoutes(mux)
 	return mux
 }
 

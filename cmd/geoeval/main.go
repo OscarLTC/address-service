@@ -13,9 +13,11 @@
 package main
 
 import (
+	"encoding/csv"
 	"flag"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -77,6 +79,7 @@ func main() {
 	ubigeo := flag.String("ubigeo", "", "si se indica, mide solo las filas que el resolver ubica en ese distrito")
 	quality := flag.String("quality", "", "si se indica (oro o plata), usa solo filas de GPS de entrega de esa calidad o mejor")
 	htmlOut := flag.String("html", "", "si se indica, escribe ahí un reporte HTML con el mapa de acierto por distrito (solo cifras agregadas)")
+	rowsOut := flag.String("rows", "", "si se indica, escribe ahí un CSV con el resultado de cada fila (id, decisión, precisión, error); solo dentro de data/private/")
 	focusFlag := flag.String("focus", "150122", "ubigeos en foco, separados por coma: se destacan en la tabla y el mapa por distrito")
 	flag.Parse()
 
@@ -121,6 +124,20 @@ func main() {
 		e   float64
 	}
 	var worsts []worst
+	var perRow *csv.Writer
+	if *rowsOut != "" {
+		if !strings.HasPrefix(filepath.ToSlash(filepath.Clean(*rowsOut)), "data/private/") {
+			log.Fatal("-rows debe escribir dentro de data/private/")
+		}
+		f, err := os.Create(*rowsOut)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer f.Close()
+		perRow = csv.NewWriter(f)
+		defer perRow.Flush()
+		perRow.Write([]string{"id", "ubigeo", "decision", "precision", "resolution_type", "score", "error_m", "ok", "street_id", "canonical", "flags"})
+	}
 	byDistrict := map[string]*districtStats{}
 	overall := &districtStats{Name: "Lima"}
 	focus := map[string]bool{}
@@ -179,17 +196,25 @@ func main() {
 			byDistrict[code] = ds
 		}
 		if r.Location == nil {
-			ds.add(r.Decision, "", false, false)
+			ds.Add(r.Decision, false, false)
 			if code != "" {
-				overall.add(r.Decision, "", false, false)
+				overall.Add(r.Decision, false, false)
 			}
 			continue
 		}
 		e := resolver.Distance(geo.Point{lng, lat}, geo.Point{r.Location.Lng, r.Location.Lat})
 		t, judgeable := threshold[r.PrecisionLevel]
-		ds.add(r.Decision, r.PrecisionLevel, e <= t, judgeable)
+		if perRow != nil {
+			ok := ""
+			if judgeable {
+				ok = strconv.FormatBool(e <= t)
+			}
+			perRow.Write([]string{row.ID, code, r.Decision, r.PrecisionLevel, r.ResolutionType, strconv.FormatFloat(r.Score, 'f', 2, 64),
+				strconv.FormatFloat(e, 'f', 0, 64), ok, strconv.Itoa(r.StreetID), r.Canonical, strings.Join(r.Flags, " ")})
+		}
+		ds.Add(r.Decision, judgeable, e <= t)
 		if code != "" {
-			overall.add(r.Decision, r.PrecisionLevel, e <= t, judgeable)
+			overall.Add(r.Decision, judgeable, e <= t)
 		}
 		get(byPrec, r.PrecisionLevel).add(e, r.PrecisionLevel)
 		get(byDecision, r.Decision).add(e, r.PrecisionLevel)

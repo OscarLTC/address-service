@@ -78,6 +78,9 @@ func (d *Districts) Locate(p Point) []string {
 // ByCode devuelve el distrito o nil.
 func (d *Districts) ByCode(code string) *District { return d.byCode[code] }
 
+// All devuelve los distritos en el orden del archivo.
+func (d *Districts) All() []*District { return d.list }
+
 // Len es la cantidad de distritos.
 func (d *Districts) Len() int { return len(d.list) }
 

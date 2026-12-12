@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"addrsvc/internal/catalog"
@@ -166,3 +167,21 @@ func BenchmarkNormalize(b *testing.B) {
 		_ = n.Normalize(req)
 	}
 }
+
+// Un nombre de vía de OSM no trae ubicación: el apellido final que coincide con un
+// distrito ("Córdova", "Salaverry") es parte del nombre.
+func TestStreetOnlyKeepsDistrictLikeSurname(t *testing.T) {
+	n := newNormalizer(t)
+	for _, name := range []string{"Avenida General Córdova", "Avenida General Salaverry"} {
+		r := n.Normalize(normalizer.Request{Address: name, StreetOnly: true})
+		want := strings.ToUpper(strings.Fields(name)[2])
+		if got := r.Components.StreetName; !strings.HasSuffix(got, txtFold(want)) {
+			t.Errorf("%q: nombre %q, se esperaba que terminara en %q", name, got, want)
+		}
+		if r.Location.Source == "TEXT" {
+			t.Errorf("%q: tomó la ubicación del texto", name)
+		}
+	}
+}
+
+func txtFold(s string) string { return strings.NewReplacer("Ó", "O", "Á", "A").Replace(s) }

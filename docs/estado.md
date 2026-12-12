@@ -10,7 +10,7 @@ El MVP está construido de punta a punta en su versión inicial: normalizador, r
 |---|---|---|
 | F0 Línea base y decisiones | Parcial | **Bloqueada**: faltan decisiones de negocio |
 | F1 Normalizador y dataset de oro | Hecha (v0.9.0) | G1 cumplida en sintético (99.2 %); en real, 75.6 % en test sobre 45 filas con etiquetas sin revisión humana completa |
-| F2 Datos, snapshot y resolver | Hecha (v0) | En Miraflores (foco actual), con datos nuevos: 0 % de error en AUTO_ACCEPT y 15.4 % en ACCEPT_FLAGGED. Fuera de Miraflores AUTO_ACCEPT falla en el 8 %. **Falta fijar el error máximo** (F0) |
+| F2 Datos, snapshot y resolver | Hecha (v0) | Miraflores (foco), con validación cruzada sobre 612 direcciones: 97.0 % de acierto en lo que pasa sin revisión (80.7 % de las direcciones), AUTO_ACCEPT 131 de 131. **Falta fijar el error máximo** (F0) |
 | F3 Admin y verificación | Hecha (v0), con editor de calles y guía de operadores | Pendiente de operadores reales |
 | F4 Plataforma y observabilidad | Mayormente hecha | Falta despliegue en la nube elegida y la prueba de carga allí |
 | F5 Sombra y piloto | Herramientas de calibración listas (`geoeval`) | Requiere F0 y tráfico real |
@@ -78,6 +78,27 @@ Son 194 direcciones test de los dos periodos. Solo con las del periodo nuevo (79
 
 El acierto de cada distrito sale en la tabla "Acierto por distrito" de `geoeval` y, con `-html`, en un mapa (ver `docs/runbook.md`). Con la partición test, solo Miraflores, Surco y Jesús María pasan de 30 filas sin revisión.
 
+### Validación cruzada y correcciones (2026-12-12, tarde)
+
+La partición test deja pocas filas por distrito. `cmd/accuracy` mide con validación cruzada en 5 pliegues: cada dirección se mide con un snapshot construido sin ella, así se usan las 2,004 direcciones oro. El admin muestra el resultado en la página **Acierto** (ver `docs/runbook.md`).
+
+Revisión uno por uno de los 23 errores de Miraflores sin revisión. Lo que se corrigió:
+
+- **Nombres de calle de OSM recortados (441 nombres en Lima).** Al normalizar un nombre sin número, el apellido final que coincide con un distrito del Perú se tomaba como ubicación: "Avenida General Córdova" quedaba como "GENERAL"; lo mismo con Salaverry, Grau, Gamarra o Sánchez Carrión. El snapshot ahora normaliza los nombres de vía sin buscar la ubicación (`StreetOnly`).
+- **Interiores en inglés o con error de tipeo:** "Dept.", "Apt." y "doto" son departamento (léxico 0.5.0). Antes el número del departamento quedaba como número de puerta.
+- **"Av. Malecón X" es el malecón**, otra vía que la Av. X (convención en `docs/convenciones-etiquetado.md`).
+- **Vía y número repetidos con algo después** ("X 572 X 572 dpto 501") se limpian.
+- **Anclas de OSM fuera de secuencia:** un número ubicado lejos de sus dos vecinos, que están cerca entre sí, se descarta (22 en Lima). Una de ellas desviaba la Av. Santa Cruz más de 900 m.
+
+| Miraflores, validación cruzada (612) | Antes | Después |
+|---|---:|---:|
+| Pasa sin revisión | 77.9 % | 80.7 % |
+| Acierto de lo que pasa sin revisión | 95.2 % | 97.0 % |
+| AUTO_ACCEPT | 107 de 107 | 131 de 131 |
+| Bien resuelto sin revisión | 74.2 % | 78.3 % |
+
+Quedan 15 errores sin revisión. Doce son de 50 a 100 m: la interpolación cae apenas fuera del umbral en calles con pocas anclas. Eso se arregla con datos (más números de puerta), no con reglas. Se probó una regla para usar las anclas del otro lado de la calle cuando encierran el número más de cerca: mejora 2 casos de Miraflores y empeora el total, así que no se adoptó.
+
 ### Toda Lima (referencia para los distritos siguientes)
 
 `go run ./cmd/geoeval -golden data/private/golden_gps_v3_nuevo.csv -quality oro -split test` (509 filas, la partición test nunca se usó como ancla):
@@ -115,7 +136,7 @@ Con `-split all` (1,660 filas) da casi lo mismo: 6.5 % y 22.1 %.
 
 El primero es de código; los demás no dependen del código.
 
-1. **Error de ACCEPT_FLAGGED en Miraflores:** 3.5 % en test con el snapshot con GPS, que todavía no está publicado. Falta publicarlo y revisar uno por uno los errores que quedan. Fuera de Miraflores, AUTO_ACCEPT falla en el 8 %: hay que resolverlo antes de abrir el siguiente distrito.
+1. **Más anclas en Miraflores.** Los errores que quedan son interpolaciones de 50 a 100 m en calles con pocos números de puerta. La numeración municipal (catastro) los cubriría; mientras tanto, el editor del admin. Fuera de Miraflores, AUTO_ACCEPT todavía falla en algunos distritos: hay que medirlo en la página Acierto antes de abrir el siguiente. Fuera de Miraflores, AUTO_ACCEPT falla en el 8 %: hay que resolverlo antes de abrir el siguiente distrito.
 2. **Decisiones de la Fase 0:**
    - el error máximo aceptado por nivel de precisión: con él se decide qué decisiones pasan sin revisión una vez corregido el error del punto 1;
    - quién opera la cola y con qué capacidad;

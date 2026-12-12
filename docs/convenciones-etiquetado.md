@@ -13,6 +13,7 @@ Este documento define el **parseo esperado** de una dirección, para el dataset 
 | Campo | Regla |
 |---|---|
 | Tipo de vía | Canónico (AVENIDA, JIRON, CALLE, PASAJE…). Vacío si el texto no lo dice. |
+| Malecón con otro tipo | "Av. Malecón Armendáriz": el tipo es MALECON y el nombre, ARMENDARIZ. Es otra vía que la Av. Armendáriz. |
 | Nombre de vía | Tal como está escrito, sin el tipo ni el número. Títulos expandidos (GRAL → GENERAL). |
 | Número | Dígitos y, si existe, una letra pegada (245A). `S/N` cuando el texto dice "S/N" o "SN". |
 | Número repetido | "912 912": es el mismo número repetido, no un interior. |

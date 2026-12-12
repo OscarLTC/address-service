@@ -22,11 +22,13 @@ import (
 	"syscall"
 	"time"
 
+	"addrsvc/internal/accuracy"
 	"addrsvc/internal/catalog"
 	"addrsvc/internal/control"
 	"addrsvc/internal/geo"
 	"addrsvc/internal/normalizer"
 	"addrsvc/internal/resolver"
+	"addrsvc/internal/snapbuild"
 	"addrsvc/internal/snapshot"
 )
 
@@ -37,6 +39,9 @@ func main() {
 	snapPath := flag.String("snapshot", "data/snapshot/lima.snap", "snapshot del resolver")
 	opsPath := flag.String("operators", envOr("OPERATORS_FILE", "data/private/operators.json"), "archivo de operadores (hash de token -> nombre y rol)")
 	hashToken := flag.String("hash-token", "", "imprime el hash de un token de operador y termina")
+	truth := flag.String("truth", envOr("ACCURACY_TRUTH", "data/private/golden_gps_v3.csv"), "verdad de GPS de entrega (cmd/gpsimport) para \"Medir ahora\"; si no existe, la vista de acierto solo muestra mediciones guardadas")
+	osmDir := flag.String("osm", "data/osm", "datos crudos de OSM para reconstruir los snapshots de la medición")
+	goldenPath := flag.String("golden", "goldenset/golden_v1.csv", "dataset de oro: sus puntos test no se usan como anclas")
 	flag.Parse()
 	if *hashToken != "" {
 		fmt.Println(control.HashToken(*hashToken))
@@ -89,9 +94,21 @@ func main() {
 		fatal("snapshot", fmt.Errorf("la base tiene el snapshot %q y el admin cargó %q: corre go run ./cmd/dbload con el mismo snapshot", v, snap.Version))
 	}
 
+	admin := control.NewServer(store, res, ops, logger)
+	admin.SetDistricts(districts)
+	if _, err := os.Stat(*truth); err == nil {
+		env, err := accuracy.LoadEnv(*dataDir)
+		if err != nil {
+			fatal("medición de acierto", err)
+		}
+		admin.EnableAccuracyRuns(control.AccuracyConfig{Env: env, TruthPath: *truth, Base: snapbuild.Options{
+			OSMDir: *osmDir, DataDir: *dataDir, GoldenPath: *goldenPath, DSN: *dsn, ExcludeSplit: "test", GPSPaths: []string{*truth}}})
+		logger.Info("medición de acierto habilitada", "verdad", *truth)
+	}
+
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           control.NewServer(store, res, ops, logger).Handler(),
+		Handler:           admin.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,

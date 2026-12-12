@@ -22,6 +22,23 @@ Procedimientos de operación del servicio. Plano de datos: `cmd/resolver`. Plano
 
 **Guardar siempre la versión anterior** (por ejemplo `lima.snap.<versión>`): es el rollback.
 
+## Medir el acierto por distrito
+
+La medición usa validación cruzada en 5 pliegues: construye 5 snapshots, cada uno sin una quinta parte del GPS de entrega oro, y mide cada dirección con el snapshot que no la tiene. Tarda alrededor de 30 s y suma lo cargado en la base (pines, números, cuadras y calles).
+
+- Desde el admin: página **Acierto** (`/admin/acierto.html`), botón **Medir ahora** (revisor o administrador). La página se refresca sola y muestra lo cargado por operadores desde la última medición.
+- Desde la línea de comandos:
+  ```bash
+  go run ./cmd/accuracy -truth data/private/golden_gps_v3.csv -db "$DATABASE_URL" -save
+  ```
+  Con `-rows data/private/…csv` deja el resultado fila por fila para revisar los errores. Ese archivo identifica direcciones de clientes: no sale de `data/private/`.
+
+En la base solo quedan cifras por distrito (`accuracy_runs`, `accuracy_districts`, migración 0007). En una base creada antes de esa migración, aplicarla a mano:
+```bash
+psql "$DATABASE_URL" -f migrations/0007_medicion_de_acierto.sql
+```
+Medir después de cada snapshot publicado y después de una tanda de trabajo en el editor.
+
 ## Rollback de snapshot
 
 1. Copiar la versión anterior sobre la ruta vigilada. El resolver la recarga sola.

@@ -9,61 +9,14 @@ import (
 	"sort"
 	"strings"
 
+	"addrsvc/internal/accuracy"
 	"addrsvc/internal/geo"
-	"addrsvc/internal/resolver"
 )
 
-// minRows es el mínimo de filas para que el acierto de un distrito se muestre como
-// medido. Con menos, un solo caso mueve el porcentaje en más de 3 puntos.
-const minRows = 30
+// minRows es el mínimo de filas sin revisión para dar por medido un distrito.
+const minRows = accuracy.MinRows
 
-// districtStats acumula, para un distrito, cuántas filas pasarían sin revisión y
-// cuántas de ellas caen dentro del umbral de su precisión.
-type districtStats struct {
-	Ubigeo, Name string
-	Rows         int // filas medidas, con o sin ubicación
-	Auto         int // AUTO_ACCEPT o ACCEPT_FLAGGED con precisión juzgable
-	AutoOK       int
-	AA           int // solo AUTO_ACCEPT
-	AAOK         int
-	Review       int // REVIEW o REJECT
-}
-
-func (d *districtStats) add(decision, prec string, ok, judgeable bool) {
-	d.Rows++
-	switch {
-	case decision == resolver.Review || decision == resolver.Reject:
-		d.Review++
-	case !judgeable:
-		// Aceptada con precisión de distrito: no tiene umbral, se cuenta como revisión
-		// porque esa coordenada no sirve para entregar.
-		d.Review++
-	default:
-		d.Auto++
-		if ok {
-			d.AutoOK++
-		}
-		if decision == resolver.AutoAccept {
-			d.AA++
-			if ok {
-				d.AAOK++
-			}
-		}
-	}
-}
-
-func pctOf(a, b int) float64 {
-	if b == 0 {
-		return math.NaN()
-	}
-	return 100 * float64(a) / float64(b)
-}
-
-// Coverage es la proporción que pasaría sin revisión; Accuracy, cuántas de ellas aciertan.
-func (d *districtStats) Coverage() float64   { return pctOf(d.Auto, d.Rows) }
-func (d *districtStats) Accuracy() float64   { return pctOf(d.AutoOK, d.Auto) }
-func (d *districtStats) AAAccuracy() float64 { return pctOf(d.AAOK, d.AA) }
-func (d *districtStats) Measured() bool      { return d.Auto >= minRows }
+type districtStats = accuracy.Stats
 
 func fmtPct(v float64) string {
 	if math.IsNaN(v) {

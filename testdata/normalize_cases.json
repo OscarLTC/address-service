@@ -1719,6 +1719,60 @@
     "number": "230",
     "reference": "FRENTE AL PARQUE"
    }
+  },
+  {
+   "name": "interior_dept_en_ingles",
+   "input": {
+    "address": "Calle Los Ficus 721, Dept. 101",
+    "district": "Miraflores"
+   },
+   "expect": {
+    "street_name": "LOS FICUS",
+    "number": "721",
+    "interior": "DPTO 101"
+   }
+  },
+  {
+   "name": "interior_apt_en_ingles",
+   "input": {
+    "address": "Los Cedros 544, Apt. 704",
+    "district": "Miraflores"
+   },
+   "expect": {
+    "street_name": "LOS CEDROS",
+    "number": "544",
+    "interior": "DPTO 704"
+   }
+  },
+  {
+   "name": "via_y_numero_repetidos_con_interior",
+   "input": {
+    "address": "las acacias 572 las acacias 572 dpto 501 miraflores",
+    "district": "Miraflores"
+   },
+   "expect": {
+    "street_name": "LAS ACACIAS",
+    "number": "572",
+    "interior": "DPTO 501"
+   },
+   "flags_contain": [
+    "DUPLICATED_TEXT"
+   ]
+  },
+  {
+   "name": "avenida_malecon_es_malecon",
+   "input": {
+    "address": "Av Malecon Los Pinos 471",
+    "district": "Miraflores"
+   },
+   "expect": {
+    "street_type": "MALECON",
+    "street_name": "LOS PINOS",
+    "number": "471"
+   },
+   "flags_contain": [
+    "STREET_TYPE_FROM_NAME"
+   ]
   }
  ]
 }

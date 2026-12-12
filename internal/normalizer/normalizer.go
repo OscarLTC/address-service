@@ -12,7 +12,7 @@ import (
 )
 
 // Version identifica el conjunto de reglas del código. Súbela al cambiar el comportamiento.
-const Version = "0.9.0"
+const Version = "0.10.0"
 
 // Request es la entrada. Todos los campos de ubicación son opcionales.
 type Request struct {
@@ -26,6 +26,10 @@ type Request struct {
 	// Reference es la referencia enviada aparte ("frente al parque"). No se parsea:
 	// se suma a la referencia del resultado.
 	Reference string `json:"reference,omitempty"`
+	// StreetOnly indica que Address es solo el nombre de una vía (de OSM, por
+	// ejemplo): no se busca la ubicación al final. Sin esto, "Avenida General
+	// Córdova" pierde "Córdova", que también es el nombre de un distrito.
+	StreetOnly bool `json:"-"`
 }
 
 // Components son las partes de la dirección ya separadas.
@@ -165,7 +169,11 @@ func (n *Normalizer) Normalize(req Request) Result {
 		}
 	}
 
-	suffix, rest := n.scanSuffix(tokens, sepBefore)
+	var suffix []nameMatch
+	var rest []string
+	if !req.StreetOnly {
+		suffix, rest = n.scanSuffix(tokens, sepBefore)
+	}
 	sres := n.resolveNames(suffix, areaContext{province: txt.Key(req.Province), department: txt.Key(req.Department)})
 	switch {
 	case len(suffix) == 0:
@@ -445,6 +453,24 @@ func dedupeRepeat(tokens []string, sepBefore []bool, flags *flagSet) ([]string, 
 		if same {
 			flags.add("DUPLICATED_TEXT")
 			return tokens[:k], append(sepBefore[:k:k], sepBefore[n])
+		}
+	}
+	// La vía y el número repetidos al inicio, con algo más después: "General
+	// Córdova 572 General Córdova 572 Dpto 501". Solo si la parte repetida
+	// termina en número, para no tocar nombres como "San San".
+	for k := n / 2; k >= 2; k-- {
+		if !anyDigit(tokens[k-1 : k]) {
+			continue
+		}
+		same := true
+		for j := 0; j < k && same; j++ {
+			same = tokens[j] == tokens[k+j]
+		}
+		if same {
+			flags.add("DUPLICATED_TEXT")
+			outT := append(append([]string{}, tokens[:k]...), tokens[2*k:]...)
+			outS := append(append([]bool{}, sepBefore[:k]...), sepBefore[2*k:]...)
+			return outT, outS
 		}
 	}
 	return tokens, sepBefore
@@ -834,6 +860,14 @@ func indexOf(s []string, v string) int {
 
 // finish arma la cadena normalizada y las claves de comparación.
 func (n *Normalizer) finish(res *Result, flags *flagSet) {
+	// "Av. Malecón Armendáriz": el malecón es la vía; la avenida es parte del nombre
+	// que se le da en el uso. Es otra calle que la Av. Armendáriz.
+	if t := res.Components.StreetType; t == "AVENIDA" || t == "CALLE" || t == "JIRON" {
+		if rest, ok := strings.CutPrefix(res.Components.StreetName, "MALECON "); ok && rest != "" {
+			res.Components.StreetType, res.Components.StreetName = "MALECON", rest
+			flags.add("STREET_TYPE_FROM_NAME")
+		}
+	}
 	c := res.Components
 	if c.Number == "" && c.Block == "" && c.Lot == "" {
 		flags.add("NO_NUMBER")

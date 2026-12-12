@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"addrsvc/internal/accuracy"
 	"addrsvc/internal/catalog"
 	"addrsvc/internal/geo"
 	"addrsvc/internal/normalizer"
@@ -428,5 +429,62 @@ func TestDrawnStreets(t *testing.T) {
 	}
 	if has() {
 		t.Error("la calle quitada sigue apareciendo")
+	}
+}
+
+// Una medición guardada vuelve con sus cifras por distrito, y lo cargado en el
+// editor después de ella aparece como actividad pendiente de su distrito.
+func TestAccuracyRunsAndActivity(t *testing.T) {
+	dsn := os.Getenv("ADDRSVC_TEST_DB")
+	if dsn == "" {
+		t.Skip("ADDRSVC_TEST_DB no definido")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(store.Close)
+	const tag = "medicion-prueba"
+	cleanup := func() {
+		if _, err := store.db.Exec(ctx, `DELETE FROM accuracy_runs WHERE created_by = $1`, tag); err != nil {
+			t.Errorf("limpieza: %v", err)
+		}
+		if _, err := store.db.Exec(ctx, `DELETE FROM manual_anchors WHERE created_by = $1`, tag); err != nil {
+			t.Errorf("limpieza: %v", err)
+		}
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	run := &accuracy.Run{Snapshot: "prueba", Method: "cv5", Truth: "prueba.csv",
+		Overall:   accuracy.Stats{Rows: 10, Auto: 8, AutoOK: 7, AA: 3, AAOK: 3, Review: 2},
+		Districts: map[string]*accuracy.Stats{"150116": {Ubigeo: "150116", Rows: 10, Auto: 8, AutoOK: 7, AA: 3, AAOK: 3, Review: 2}}}
+	id, err := store.SaveAccuracyRun(ctx, run, tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := store.AccuracyRuns(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 || runs[0].ID != id || runs[0].Overall.AutoOK != 7 || runs[0].Districts["150116"].Auto != 8 {
+		t.Fatalf("medición leída: %+v", runs)
+	}
+
+	var sid int64
+	if err := store.db.QueryRow(ctx, `SELECT id FROM streets WHERE ubigeo_code = '150116' ORDER BY id LIMIT 1`).Scan(&sid); err != nil {
+		t.Skip("sin calles de Lince en la base")
+	}
+	if _, err := store.db.Exec(ctx, `INSERT INTO manual_anchors (street_id, house_number, location, created_by)
+		VALUES ($1, 123, ST_SetSRID(ST_MakePoint(-77.03, -12.08), 4326), $2)`, sid, tag); err != nil {
+		t.Fatal(err)
+	}
+	act, err := store.ActivitySince(ctx, runs[0].CreatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if act["150116"] == nil || act["150116"].Anchors < 1 {
+		t.Fatalf("actividad de Lince: %+v", act["150116"])
 	}
 }

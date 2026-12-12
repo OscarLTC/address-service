@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acierto por distrito</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --text:#1d2330; --muted:#6b7385; --line:#dde1e7; --accent:#1f6feb;
+    --good:#1a7f37; --good2:#7cc35a; --mid:#d4a72c; --bad:#cf3a3a; --rev:#cdd2da; --none:#eef0f3; --few:#b9bec8; --edge:#ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1218; --panel:#171b23; --text:#e6e9ef; --muted:#9aa3b5; --line:#2a303c; --accent:#58a6ff;
+    --good:#3fb950; --good2:#7cc35a; --mid:#d4a72c; --bad:#e5534b; --rev:#3a4150; --none:#1d222c; --few:#4a5160; --edge:#0f1218; } }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; padding:12px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; }
+  header a { color:var(--accent); text-decoration:none; }
+  .muted { color:var(--muted); }
+  .wrap { max-width:1240px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; min-width:0; }
+  button, select { font:inherit; padding:6px 10px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--text); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.55; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  /* Distrito en foco */
+  .hero { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:18px; align-items:center; }
+  @media (max-width: 860px) { .hero { grid-template-columns:1fr; } }
+  .big { font-size:44px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+  .delta { font-size:13px; font-weight:600; margin-left:8px; }
+  .up { color:var(--good); } .down { color:var(--bad); }
+  .bar { display:flex; height:22px; border-radius:6px; overflow:hidden; background:var(--none); margin:10px 0 6px; }
+  .bar > span { height:100%; transition:width .6s ease; }
+  .bar.small { height:10px; margin:0; border-radius:4px; }
+  .s-ok { background:var(--good); } .s-bad { background:var(--bad); } .s-rev { background:var(--rev); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--muted); }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  .facts { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin-top:10px; }
+  .fact b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
+  .fact span { font-size:12px; color:var(--muted); }
+  .activity { font-size:13px; padding:8px 10px; border-radius:8px; background:color-mix(in srgb, var(--accent) 10%, transparent); margin-top:10px; }
+  svg.spark { width:100%; height:90px; display:block; }
+  .spark .line { fill:none; stroke:var(--accent); stroke-width:2; }
+  .spark .goal { stroke:var(--line); stroke-dasharray:4 4; }
+  .spark text { font-size:11px; fill:var(--muted); }
+  .spark circle { fill:var(--accent); }
+  /* Mapa y tabla */
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:16px; align-items:start; }
+  @media (max-width: 960px) { .grid { grid-template-columns:1fr; } }
+  svg.map { width:100%; height:auto; display:block; }
+  .map path { stroke:var(--edge); stroke-width:1; cursor:pointer; }
+  .map path.focus { stroke:var(--text); stroke-width:2.5; }
+  .map text { font-size:11px; font-weight:600; fill:var(--text); text-anchor:middle; pointer-events:none; paint-order:stroke; stroke:var(--panel); stroke-width:3px; }
+  .c0 { fill:var(--bad); background:var(--bad); } .c1 { fill:var(--mid); background:var(--mid); } .c2 { fill:var(--good2); background:var(--good2); }
+  .c3 { fill:var(--good); background:var(--good); } .cf { fill:var(--few); background:var(--few); } .cn { fill:var(--none); background:var(--none); }
+  .tbl { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  th, td { padding:7px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:600; }
+  td.barcell { width:30%; min-width:110px; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover { background:color-mix(in srgb, var(--accent) 7%, transparent); }
+  tr.focus td { font-weight:700; }
+  tr.few td { color:var(--muted); }
+  .chip { display:inline-block; font-size:11px; padding:0 6px; border-radius:8px; border:1px solid var(--line); color:var(--muted); margin-left:6px; font-weight:400; }
+  .err { color:var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <a href="./">← Cola de revisión</a>
+    <h1>Acierto por distrito</h1>
+  </div>
+  <div class="row">
+    <span id="status" class="muted"></span>
+    <button id="run" class="primary" title="Reconstruye el snapshot 5 veces con lo cargado hasta ahora y mide cada dirección con el que no la tiene (alrededor de un minuto)">Medir ahora</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="card" id="empty" hidden>
+    <p>Todavía no hay mediciones guardadas. Usa <b>Medir ahora</b> o corre <code>go run ./cmd/accuracy -db … -save</code>.</p>
+  </section>
+
+  <section class="card hero" id="hero" hidden>
+    <div>
+      <div class="row" style="justify-content:space-between">
+        <select id="focus" title="Distrito en foco"></select>
+        <span class="muted" id="heroRows"></span>
+      </div>
+      <div style="margin-top:12px"><span class="big" id="heroSolved"></span><span class="delta" id="heroDelta"></span></div>
+      <div class="muted">de las direcciones se resuelven bien sin que nadie las revise. La meta es el 100 %.</div>
+      <div class="bar" id="heroBar"><span class="s-ok"></span><span class="s-bad"></span><span class="s-rev"></span></div>
+      <div class="legend"><span><i class="s-ok"></i>bien sin revisión</span><span><i class="s-bad"></i>mal sin revisión</span><span><i class="s-rev"></i>va a revisión</span></div>
+      <div class="facts">
+        <div class="fact"><b id="fAcc"></b><span>acierto de lo que pasa sin revisión</span></div>
+        <div class="fact"><b id="fAA"></b><span>acierto en AUTO_ACCEPT</span></div>
+        <div class="fact"><b id="fGap"></b><span>para llegar al 100 %</span></div>
+      </div>
+      <div class="activity" id="heroAct"></div>
+    </div>
+    <div>
+      <div class="muted" style="font-size:12px">Bien sin revisión en cada medición</div>
+      <svg class="spark" id="spark" viewBox="0 0 400 90" preserveAspectRatio="none" aria-label="Evolución"></svg>
+      <div class="muted" style="font-size:12px" id="sparkNote"></div>
+    </div>
+  </section>
+
+  <section class="grid" id="detail" hidden>
+    <div class="card">
+      <svg class="map" id="map" role="img" aria-label="Mapa de Lima por acierto"></svg>
+      <div class="legend" style="margin-top:8px">
+        <span><i class="c3"></i>≥ 80 %</span><span><i class="c2"></i>60-80 %</span><span><i class="c1"></i>40-60 %</span><span><i class="c0"></i>&lt; 40 %</span>
+        <span><i class="cf"></i>pocas filas</span><span><i class="cn"></i>sin datos</span>
+      </div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Color: parte de las direcciones resuelta bien sin revisión. Clic en un distrito para ponerlo en foco.</p>
+    </div>
+    <div class="card tbl">
+      <table>
+        <thead><tr><th>Distrito</th><th>Filas</th><th>Hacia el 100 %</th><th>Bien</th><th>Acierto</th><th>Cambio</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="muted" style="font-size:12px;margin:8px 0 0" id="tableNote"></p>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let token = localStorage.getItem('adminToken') || '';
+let data = null, shapes = null, focus = localStorage.getItem('accuracyFocus') || '150122', timer = null;
+
+async function api(path, opts = {}) {
+  if (!token) { token = prompt('Token de operador') || ''; localStorage.setItem('adminToken', token); }
+  const res = await fetch(path, { ...opts, headers: { 'X-Admin-Token': token, ...(opts.headers || {}) } });
+  if (res.status === 401) { localStorage.removeItem('adminToken'); token = ''; throw new Error('Token inválido'); }
+  const body = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, body };
+}
+function el(tag, attrs = {}, ...children) {
+  const e = tag.startsWith('svg:') ? document.createElementNS('http://www.w3.org/2000/svg', tag.slice(4)) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k === 'class') e.setAttribute('class', v); else if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v); }
+  for (const c of children) e.append(c instanceof Node ? c : document.createTextNode(c ?? ''));
+  return e;
+}
+
+const MIN = () => (data && data.min_rows) || 30;
+const pct = (a, b) => b ? 100 * a / b : NaN;
+const fmt = (v, d = 1) => Number.isFinite(v) ? v.toFixed(d).replace('.', ',') + ' %' : '—';
+const solved = (s) => pct(s.auto_ok, s.rows);
+const acc = (s) => pct(s.auto_ok, s.auto);
+const cls = (s) => !s || !s.rows ? 'cn' : s.rows < MIN() ? 'cf' : solved(s) >= 80 ? 'c3' : solved(s) >= 60 ? 'c2' : solved(s) >= 40 ? 'c1' : 'c0';
+const name = (code) => (data.names && data.names[code]) || code;
+const ago = (t) => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : new Date(t).toLocaleDateString('es-PE'); };
+
+function setBar(bar, s) {
+  const [ok, bad, rev] = bar.children;
+  ok.style.width = pct(s.auto_ok, s.rows) + '%';
+  bad.style.width = pct(s.auto - s.auto_ok, s.rows) + '%';
+  rev.style.width = pct(s.review, s.rows) + '%';
+  bar.title = `${s.auto_ok} bien, ${s.auto - s.auto_ok} mal sin revisión, ${s.review} a revisión, de ${s.rows}`;
+}
+function miniBar(s) {
+  const b = el('div', { class: 'bar small' }, el('span', { class: 's-ok' }), el('span', { class: 's-bad' }), el('span', { class: 's-rev' }));
+  setBar(b, s); return b;
+}
+function activityText(a) {
+  if (!a) return 'Sin cambios cargados desde la última medición.';
+  const parts = [];
+  if (a.pins) parts.push(`${a.pins} ${a.pins === 1 ? 'dirección verificada' : 'direcciones verificadas'}`);
+  if (a.anchors) parts.push(`${a.anchors} ${a.anchors === 1 ? 'número de puerta' : 'números de puerta'}`);
+  if (a.marks) parts.push(`${a.marks} ${a.marks === 1 ? 'cuadra numerada' : 'cuadras numeradas'}`);
+  if (a.streets) parts.push(`${a.streets} ${a.streets === 1 ? 'calle trazada' : 'calles trazadas'}`);
+  const queue = a.open_tickets ? ` · ${a.open_tickets} en la cola de revisión` : '';
+  return (parts.length ? `Desde la última medición: ${parts.join(', ')}. La próxima medición los incluye.` : 'Sin cambios cargados desde la última medición.') + queue;
+}
+
+function render() {
+  const runs = data.runs || [];
+  $('#empty').hidden = runs.length > 0;
+  $('#hero').hidden = $('#detail').hidden = runs.length === 0;
+  renderStatus();
+  if (!runs.length) return;
+  const last = runs[0], prev = runs[1];
+  const districts = Object.values(last.districts).sort((a, b) => b.rows - a.rows || a.ubigeo.localeCompare(b.ubigeo));
+  if (!last.districts[focus] && districts.length) focus = districts[0].ubigeo;
+
+  // Selector de foco
+  const sel = $('#focus');
+  if (sel.options.length !== districts.length + 1) {
+    sel.replaceChildren(el('option', { value: 'total' }, 'Lima (total)'), ...districts.map(d => el('option', { value: d.ubigeo }, name(d.ubigeo))));
+  }
+  sel.value = focus;
+
+  // Distrito en foco
+  const s = focus === 'total' ? last.overall : last.districts[focus];
+  const p = prev && (focus === 'total' ? prev.overall : prev.districts[focus]);
+  $('#heroRows').textContent = `${s.rows} direcciones con GPS de entrega · ${last.method}`;
+  $('#heroSolved').textContent = fmt(solved(s));
+  const d = p ? solved(s) - solved(p) : NaN;
+  $('#heroDelta').textContent = Number.isFinite(d) && Math.abs(d) >= 0.05 ? (d > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(d)).replace(' %', ' pts') : '';
+  $('#heroDelta').className = 'delta ' + (d > 0 ? 'up' : 'down');
+  setBar($('#heroBar'), s);
+  $('#fAcc').textContent = fmt(acc(s));
+  $('#fAA').textContent = s.aa ? `${fmt(pct(s.aa_ok, s.aa))} (${s.aa})` : '—';
+  const wrong = s.auto - s.auto_ok;
+  $('#fGap').textContent = `${wrong + s.review}`;
+  $('#fGap').title = `${wrong} con coordenada equivocada sin revisión y ${s.review} que van a revisión`;
+  $('#fGap').nextElementSibling.textContent = `direcciones para el 100 %: ${wrong} mal y ${s.review} a revisión`;
+  const act = focus === 'total' ? Object.values(data.activity || {}).reduce((t, a) => { for (const k in a) t[k] = (t[k] || 0) + a[k]; return t; }, {}) : (data.activity || {})[focus];
+  $('#heroAct').textContent = activityText(act);
+  renderSpark(runs.slice().reverse().map(r => ({ t: r.created_at, s: focus === 'total' ? r.overall : r.districts[focus] })).filter(x => x.s));
+
+  renderMap(last);
+  renderTable(districts, last, prev);
+}
+
+function renderStatus() {
+  const j = data.job || {}, runs = data.runs || [];
+  const btn = $('#run');
+  btn.hidden = !j.enabled;
+  btn.disabled = !!j.running;
+  btn.textContent = j.running ? `Midiendo… pliegue ${j.fold || 1} de ${j.folds}` : 'Medir ahora';
+  let txt = runs.length ? `Última medición ${ago(runs[0].created_at)} · snapshot ${runs[0].snapshot_version}` : '';
+  if (j.error) txt += ` · la última medición falló: ${j.error}`;
+  $('#status').textContent = txt;
+  $('#status').className = j.error ? 'err' : 'muted';
+}
+
+function renderSpark(points) {
+  const svg = $('#spark'); svg.replaceChildren();
+  const W = 400, H = 90, pad = 14;
+  // Escala acercada a los datos, con la meta siempre arriba: un avance de pocos
+  // puntos tiene que verse.
+  const lo = Math.max(0, Math.floor((Math.min(...points.map(p => solved(p.s))) - 5) / 5) * 5);
+  const y = (v) => H - pad - ((v - lo) / (100 - lo)) * (H - 2 * pad);
+  svg.append(el('svg:line', { class: 'goal', x1: 0, x2: W, y1: y(100), y2: y(100) }), el('svg:text', { x: 4, y: y(100) + 12 }, 'meta 100 %'),
+    el('svg:text', { x: 4, y: H - 2 }, `${lo} %`));
+  const vals = points.map(p => solved(p.s));
+  if (!vals.length) return;
+  const x = (i) => vals.length === 1 ? W / 2 : pad + i * (W - 2 * pad) / (vals.length - 1);
+  svg.append(el('svg:polyline', { class: 'line', points: vals.map((v, i) => `${x(i)},${y(v)}`).join(' ') }));
+  vals.forEach((v, i) => svg.append(el('svg:circle', { cx: x(i), cy: y(v), r: 3 }, el('svg:title', {}, `${fmt(v)} · ${new Date(points[i].t).toLocaleString('es-PE')}`))));
+  $('#sparkNote').textContent = vals.length > 1 ? `${vals.length} mediciones: de ${fmt(vals[0])} a ${fmt(vals[vals.length - 1])}` : 'Una sola medición: la tendencia aparece con la siguiente.';
+}
+
+function renderMap(last) {
+  const svg = $('#map');
+  if (!shapes) return;
+  // Encuadre: distritos con datos (la periferia sin entregas ocuparía todo el mapa).
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const sh of shapes) {
+    const s = last.districts[sh.ubigeo];
+    if (!s || s.rows < 5) continue;
+    for (const r of sh.rings) for (const [lng, lat] of r) { minX = Math.min(minX, lng); maxX = Math.max(maxX, lng); minY = Math.min(minY, lat); maxY = Math.max(maxY, lat); }
+  }
+  if (!Number.isFinite(minX)) return;
+  const px = (maxX - minX) * .04, py = (maxY - minY) * .04; minX -= px; maxX += px; minY -= py; maxY += py;
+  const k = Math.cos((minY + maxY) / 2 * Math.PI / 180), W = 600, sc = W / ((maxX - minX) * k), H = Math.ceil((maxY - minY) * sc);
+  const P = ([lng, lat]) => [((lng - minX) * k * sc).toFixed(1), ((maxY - lat) * sc).toFixed(1)];
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.replaceChildren();
+  const labels = [];
+  for (const sh of [...shapes].sort((a, b) => (a.ubigeo === focus) - (b.ubigeo === focus))) {
+    const s = last.districts[sh.ubigeo];
+    let d = '', cx = 0, cy = 0, n = 0;
+    for (const r of sh.rings) { r.forEach((pt, i) => { const [a, b] = P(pt); d += (i ? 'L' : 'M') + a + ' ' + b; cx += +a; cy += +b; n++; }); d += 'Z'; }
+    const tip = s ? `${sh.name}: ${fmt(solved(s))} bien sin revisión (${s.auto_ok} de ${s.rows}); acierto ${fmt(acc(s))}` : `${sh.name}: sin datos`;
+    svg.append(el('svg:path', { d, class: cls(s) + (sh.ubigeo === focus ? ' focus' : ''), onclick: () => setFocus(sh.ubigeo) }, el('svg:title', {}, tip)));
+    if (s && s.rows >= 5) labels.push(el('svg:text', { x: (cx / n).toFixed(0), y: (cy / n).toFixed(0) }, Math.round(solved(s))));
+  }
+  svg.append(...labels);
+}
+
+let showAll = false;
+const FEW = 10;
+function renderTable(districts, last, prev) {
+  const body = $('#rows');
+  const hidden = districts.filter(s => s.rows < FEW && s.ubigeo !== focus).length;
+  const list = showAll ? districts : districts.filter(s => s.rows >= FEW || s.ubigeo === focus);
+  body.replaceChildren(...list.map(s => {
+    const p = prev && prev.districts[s.ubigeo];
+    const d = p ? solved(s) - solved(p) : NaN;
+    const a = (data.activity || {})[s.ubigeo];
+    const pending = a ? (a.pins || 0) + (a.anchors || 0) + (a.marks || 0) + (a.streets || 0) : 0;
+    return el('tr', { class: (s.ubigeo === focus ? 'focus' : '') + (s.rows < MIN() ? ' few' : ''), onclick: () => setFocus(s.ubigeo) },
+      el('td', {}, name(s.ubigeo), pending ? el('span', { class: 'chip', title: activityText(a) }, `+${pending}`) : ''),
+      el('td', {}, s.rows),
+      el('td', { class: 'barcell' }, miniBar(s)),
+      el('td', {}, fmt(solved(s))),
+      el('td', {}, fmt(acc(s))),
+      el('td', { class: d > 0 ? 'up' : d < 0 ? 'down' : 'muted' }, Number.isFinite(d) && Math.abs(d) >= 0.05 ? (d > 0 ? '▲ ' : '▼ ') + Math.abs(d).toFixed(1).replace('.', ',') : '—'));
+  }));
+  if (hidden) body.append(el('tr', {}, el('td', { colspan: 6, style: 'text-align:center' },
+    el('button', { onclick: (e) => { e.stopPropagation(); showAll = !showAll; render(); } },
+      showAll ? `Ocultar los distritos con menos de ${FEW} direcciones` : `Mostrar ${hidden} distritos con menos de ${FEW} direcciones`))));
+  $('#tableNote').textContent = `"Bien": parte resuelta bien sin revisión. "Acierto": de lo que pasa sin revisión, cuánto cae dentro del umbral de su precisión. En gris, distritos con menos de ${MIN()} direcciones. "+N": datos cargados por operadores que aún no entran en una medición.`;
+}
+
+function setFocus(code) { focus = code; try { localStorage.setItem('accuracyFocus', code); } catch {} render(); }
+$('#focus').onchange = (e) => setFocus(e.target.value);
+
+$('#run').onclick = async () => {
+  const r = await api('/admin/api/accuracy/run', { method: 'POST' });
+  if (!r.ok) { alert(r.body.error || 'No se pudo lanzar la medición'); return; }
+  data.job = r.body; renderStatus(); schedule();
+};
+
+async function refresh() {
+  try {
+    const { ok, body } = await api('/admin/api/accuracy');
+    if (ok) { data = body; render(); }
+  } catch (e) { $('#status').textContent = e.message; }
+  schedule();
+}
+// Más seguido mientras hay una medición en curso; si no, cada 20 s para ver lo que
+// cargan los operadores.
+function schedule() { clearTimeout(timer); timer = setTimeout(refresh, data && data.job && data.job.running ? 3000 : 20000); }
+
+(async () => {
+  try {
+    const m = await api('/admin/api/accuracy/map');
+    shapes = m.body.districts || [];
+  } catch (e) { alert(e.message); }
+  refresh();
+})();
+</script>
+</body>
+</html>
