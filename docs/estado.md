@@ -138,6 +138,24 @@ Lo que se corrigió, medido también contra el GPS (Miraflores: 13 direcciones m
 
 Queda: las tres APPROXIMATE (cuadra, cruce, lugar conocido) y los tipeos de dos letras.
 
+### Benchmark v2 y certificación por distrito
+
+`cmd/benchgen` arma el benchmark v2 con direcciones reales de clientes (GPS de entrega oro) de 5 distritos: 494 referencias, 4,670 casos con variantes (tipeos, número adelante, ruido, abreviaturas, letras en el número). La mitad de las referencias queda en un **holdout** que no se mira caso por caso. `cmd/benchmark -build-without-refs` construye su snapshot sin las referencias. Vive en `data/private/benchmark_v2/`.
+
+Sin certificación (MATCH correcto a 50 m o menos del GPS; MATCH equivocados entre paréntesis):
+
+| Distrito | dev | holdout |
+|---|---:|---:|
+| Miraflores | 85 % (1) | 87 % (1) |
+| Jesús María | 47 % (57) | 49 % (45) |
+| Surquillo | 38 % (39) | 47 % (8) |
+| Santiago de Surco | 29 % (81) | 21 % (72) |
+| San Juan de Lurigancho | 3 % (73) | 7 % (29) |
+
+El v1 (160 casos de Miraflores) daba 93.8 %: era optimista. Fuera de Miraflores, sin catastro, el servicio entregaba MATCH equivocados entre el 2 % y el 18 % de las veces. Por eso se aceptan sin revisión solo los distritos certificados (`data/config/certified_districts.json`, hoy Miraflores; ver `docs/runbook.md`): con la certificación, 1 MATCH equivocado en cada grupo.
+
+También salieron del v2: un error de orden entre calles empatadas que hacía que la misma dirección diera respuestas distintas (35 casos en paralelo; ahora 0) y ", Lima" al final con el distrito en su campo, que mandaba a revisión direcciones correctas.
+
 ### Toda Lima (referencia para los distritos siguientes)
 
 `go run ./cmd/geoeval -golden data/private/golden_gps_v3_nuevo.csv -quality oro -split test` (509 filas, la partición test nunca se usó como ancla):

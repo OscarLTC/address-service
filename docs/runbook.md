@@ -41,6 +41,23 @@ psql "$DATABASE_URL" -f migrations/0007_medicion_de_acierto.sql
 ```
 Medir después de cada snapshot publicado y después de una tanda de trabajo en el editor.
 
+## Certificar un distrito
+
+El servicio solo acepta sin revisión en los distritos de `data/config/certified_districts.json` (hoy, Miraflores). En los demás responde igual, pero lo que no está verificado va a revisión con `DISTRICT_NOT_CERTIFIED` (`UNVERIFIED` en el formato report). Las direcciones ya verificadas (GPS de entrega u operador) se aceptan en cualquier distrito.
+
+Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
+
+1. Validación cruzada contra el GPS (página **Acierto** o `cmd/accuracy`), que se mide sin la certificación para ver el potencial de cada distrito.
+2. Benchmark v2 con el **holdout** (el grupo que no se mira caso por caso), sin la certificación:
+   ```bash
+   go run ./cmd/benchgen -districts 150122,150140,150113,150141,150132
+   go run ./cmd/benchmark -cases data/private/benchmark_v2/lima_v2.json -build-without-refs \
+     -catastro data/catastro/150122 -db "$DATABASE_URL" -certified "" -concurrency 8 \
+     -out data/private/benchmark_v2/resultados.json
+   ```
+
+Después se agrega a la lista con la fecha y la evidencia, se reinician el resolver y el admin (la lista se lee al arrancar) y se vuelve a correr el benchmark con la certificación.
+
 ## Rollback de snapshot
 
 1. Copiar la versión anterior sobre la ruta vigilada. El resolver la recarga sola.

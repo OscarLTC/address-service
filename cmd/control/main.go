@@ -84,6 +84,11 @@ func main() {
 		fatal("snapshot", err)
 	}
 	res := resolver.New(normalizer.New(cat, lex, normalizer.Options{ActiveZones: zones}), snap, districts.Centroids())
+	certified, err := resolver.LoadCertified(filepath.Join(*dataDir, "config", "certified_districts.json"))
+	if err != nil {
+		fatal("distritos certificados", err)
+	}
+	res.SetCertified(certified)
 
 	ctx := context.Background()
 	store, err := control.NewStore(ctx, *dsn)

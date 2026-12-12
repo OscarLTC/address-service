@@ -8,17 +8,27 @@
 // metros es orientativo.
 //
 //	go run ./cmd/benchmark -cases testdata/benchmark/miraflores.json -out data/benchmark/miraflores_resultados.json
+//
+// Benchmark v2 (cmd/benchgen, direcciones de clientes con GPS de entrega): un MATCH
+// acierta si cae a 50 m o menos del GPS. Con -build-without-refs construye su
+// snapshot sin las referencias, para que ninguna se responda a sí misma. Los casos
+// del holdout solo se informan en totales.
+//
+//	go run ./cmd/benchmark -cases data/private/benchmark_v2/lima_v2.json -build-without-refs \\
+//	  -catastro data/catastro/150122 -db "$DATABASE_URL" -out data/private/benchmark_v2/resultados.json
 package main
 
 import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"addrsvc/internal/accuracy"
@@ -26,6 +36,7 @@ import (
 	"addrsvc/internal/geo"
 	"addrsvc/internal/normalizer"
 	"addrsvc/internal/resolver"
+	"addrsvc/internal/snapbuild"
 	"addrsvc/internal/snapshot"
 	"addrsvc/internal/txt"
 )
@@ -45,7 +56,14 @@ type benchCase struct {
 	ExpectedLongitude   *float64 `json:"expected_longitude"`
 	CoordinateQuality   string   `json:"coordinate_quality"`
 	Note                string   `json:"note"`
+	// Benchmark v2.
+	Set      string `json:"set"`      // dev | holdout
+	District string `json:"district"` // como lo manda el cliente en su campo
+	MatchBy  string `json:"match_by"` // distance: MATCH correcto a 50 m o menos del GPS
 }
+
+// matchRadius es la distancia máxima al GPS de entrega para que un MATCH acierte.
+const matchRadius = 50.0
 
 type reference struct {
 	ReferenceID string `json:"reference_id"`
@@ -82,6 +100,14 @@ func main() {
 	scope := flag.String("scope", "", "alcance de la solicitud: ubigeos o prefijos separados por coma (150122: solo Miraflores)")
 	district := flag.String("district", "", "distrito de contexto, como lo mandaría el cliente en su campo (vacío: solo el texto)")
 	verbose := flag.Bool("v", false, "lista todos los casos que no aciertan")
+	build := flag.Bool("build-without-refs", false, "construye el snapshot sin las referencias del benchmark (v2: GPS de entrega)")
+	truth := flag.String("truth", "data/private/golden_gps_v3.csv", "con -build-without-refs: verdad de GPS que entra al snapshot salvo las referencias")
+	osmDir := flag.String("osm", "data/osm", "con -build-without-refs: datos de OSM")
+	catastro := flag.String("catastro", "", "con -build-without-refs: numeración municipal (data/catastro/<ubigeo>), separada por coma")
+	dsn := flag.String("db", "", "con -build-without-refs: base del plano de control")
+	textOnly := flag.Bool("text-only", false, "ignora el distrito de cada caso (v2): solo el texto")
+	certifiedPath := flag.String("certified", "data/config/certified_districts.json", "distritos donde se acepta sin revisión (vacío: todos)")
+	concurrency := flag.Int("concurrency", 0, "si es mayor que 1, vuelve a resolver todo en paralelo y compara con la corrida secuencial")
 	reps := flag.Int("reps", 100, "repeticiones por caso para medir el tiempo (una dirección tarda decenas de microsegundos, menos que la resolución del reloj en Windows)")
 	flag.Parse()
 
@@ -97,29 +123,53 @@ func main() {
 	for _, r := range bf.References {
 		refs[r.ReferenceID] = r
 	}
+	priv := func(p string) bool { return strings.HasPrefix(filepath.ToSlash(filepath.Clean(p)), "data/private/") }
+	if priv(*casesPath) && !priv(*out) {
+		log.Fatal("el benchmark tiene direcciones de clientes: -out debe quedar dentro de data/private/")
+	}
 	env, err := accuracy.LoadEnv(*dataDir)
 	if err != nil {
 		log.Fatal(err)
 	}
-	snap, err := snapshot.Load(*snapPath)
-	if err != nil {
+	var snap *snapshot.Snapshot
+	if *build {
+		o := snapbuild.Options{OSMDir: *osmDir, DataDir: *dataDir, GoldenPath: "goldenset/golden_v1.csv", DSN: *dsn,
+			ExcludeSplit: "test", GPSPaths: []string{*truth}, GPSIgnoreSplit: true, GPSExclude: map[string]bool{}}
+		for _, d := range strings.Split(*catastro, ",") {
+			if d = strings.TrimSpace(d); d != "" {
+				o.CatastroDirs = append(o.CatastroDirs, d)
+			}
+		}
+		for _, c := range bf.Cases {
+			if c.ExpectedReferenceID != "" {
+				o.GPSExclude[c.ExpectedReferenceID] = true
+			}
+		}
+		logOut := log.Writer()
+		log.SetOutput(io.Discard)
+		snap, err = snapbuild.Build(o)
+		log.SetOutput(logOut)
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("snapshot %s construido sin %d referencias", snap.Version, len(o.GPSExclude))
+	} else if snap, err = snapshot.Load(*snapPath); err != nil {
 		log.Fatal(err)
 	}
 	res := env.Resolver(snap)
+	if *certifiedPath != "" {
+		certified, err := resolver.LoadCertified(*certifiedPath)
+		if err != nil {
+			log.Fatal(err)
+		}
+		res.SetCertified(certified)
+	}
 	norm := env.Normalizer()
 
 	var results []api.ReportResult
 	var verdicts []verdict
 	for _, c := range bf.Cases {
-		req := normalizer.Request{Address: c.Input, District: *district}
-		for _, s := range strings.Split(*scope, ",") {
-			if s = strings.TrimSpace(s); s != "" {
-				req.Scope = append(req.Scope, s)
-			}
-		}
-		if *district != "" {
-			req.Province, req.Department = "Lima", "Lima"
-		}
+		req := requestFor(c, *district, *scope, *textOnly)
 		// Una dirección tarda decenas de microsegundos: se promedian reps llamadas,
 		// con las dos etapas medidas dentro de la misma llamada.
 		n := max(1, *reps)
@@ -155,7 +205,84 @@ func main() {
 	if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
 		log.Fatal(err)
 	}
-	summarize(verdicts, *district, *out, *verbose)
+	ctx := "solo texto"
+	switch {
+	case *district != "":
+		ctx = "distrito de contexto " + *district
+	case !*textOnly && len(bf.Cases) > 0 && bf.Cases[0].District != "":
+		ctx = "distrito de cada caso en su campo"
+	}
+	var dev, holdout []verdict
+	for _, v := range verdicts {
+		if v.c.Set == "holdout" {
+			holdout = append(holdout, v)
+		} else {
+			dev = append(dev, v)
+		}
+	}
+	if len(holdout) == 0 {
+		summarize(verdicts, ctx, *out, *verbose, true)
+	} else {
+		fmt.Printf("# Benchmark (%s)\n\nRespuestas: `%s`. Snapshot `%s`.\n\n", ctx, *out, snap.Version)
+		summarize(dev, "dev", "", *verbose, true)
+		// El holdout no se mira caso por caso: solo sus totales.
+		summarize(holdout, "holdout", "", false, false)
+	}
+	if *concurrency > 1 {
+		checkConcurrency(res, bf.Cases, *district, *scope, *textOnly, results, *concurrency)
+	}
+}
+
+// requestFor arma la solicitud de un caso.
+func requestFor(c benchCase, district, scope string, textOnly bool) normalizer.Request {
+	req := normalizer.Request{Address: c.Input, District: district}
+	if req.District == "" && !textOnly {
+		req.District = c.District
+	}
+	if req.District != "" {
+		req.Province, req.Department = "Lima", "Lima"
+	}
+	for _, s := range strings.Split(scope, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			req.Scope = append(req.Scope, s)
+		}
+	}
+	return req
+}
+
+// checkConcurrency resuelve todos los casos en paralelo con un mismo resolver y
+// compara con la corrida secuencial: deben salir idénticos.
+func checkConcurrency(res *resolver.Resolver, cases []benchCase, district, scope string, textOnly bool, seq []api.ReportResult, workers int) {
+	got := make([]resolver.Result, len(cases))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	start := time.Now()
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				got[i] = res.Geocode(requestFor(cases[i], district, scope, textOnly))
+			}
+		}()
+	}
+	for i := range cases {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	elapsed := time.Since(start)
+	diff := 0
+	for i, r := range got {
+		a, b := seq[i], api.Report(cases[i].Input, r, api.Timing{})
+		same := a.Status == b.Status && (a.Geocoding.Latitude == nil) == (b.Geocoding.Latitude == nil) &&
+			(a.Geocoding.Latitude == nil || *a.Geocoding.Latitude == *b.Geocoding.Latitude && *a.Geocoding.Longitude == *b.Geocoding.Longitude)
+		if !same {
+			diff++
+		}
+	}
+	fmt.Printf("## Concurrencia\n\n%d casos con %d goroutines en %s (%.0f direcciones por segundo). Respuestas distintas a la corrida secuencial: **%d**.\n\n",
+		len(cases), workers, elapsed.Round(time.Millisecond), float64(len(cases))/elapsed.Seconds(), diff)
 }
 
 // judge compara una respuesta con lo esperado.
@@ -163,6 +290,18 @@ func judge(c benchCase, r api.ReportResult, ref reference) verdict {
 	v := verdict{c: c, r: r, errM: -1}
 	if c.ExpectedLatitude != nil && c.ExpectedLongitude != nil && r.Geocoding.Latitude != nil {
 		v.errM = resolver.Distance(geo.Point{*c.ExpectedLongitude, *c.ExpectedLatitude}, geo.Point{*r.Geocoding.Longitude, *r.Geocoding.Latitude})
+	}
+	if c.MatchBy == "distance" {
+		switch {
+		case r.Status != api.StatusMatch:
+			v.why = "no es MATCH (" + r.Status + ")"
+		case v.errM > matchRadius:
+			v.falseHit = true
+			v.why = fmt.Sprintf("MATCH a %.0f m del GPS", v.errM)
+		default:
+			v.ok = true
+		}
+		return v
 	}
 	if c.ExpectedAction != api.StatusMatch {
 		v.falseHit = r.Status == api.StatusMatch
@@ -233,10 +372,9 @@ func sameStreet(want, got string) bool {
 	return sub(a, b) || sub(b, a)
 }
 
-func summarize(vs []verdict, district, out string, verbose bool) {
-	ctx := "solo texto"
-	if district != "" {
-		ctx = "distrito de contexto " + district
+func summarize(vs []verdict, ctx, out string, verbose, showCases bool) {
+	if len(vs) == 0 {
+		return
 	}
 	unsafe := 0
 	for _, v := range vs {
@@ -253,7 +391,11 @@ func summarize(vs []verdict, district, out string, verbose bool) {
 			falseHits++
 		}
 	}
-	fmt.Printf("# Benchmark (%s)\n\nRespuestas: `%s`\n\n", ctx, out)
+	if out != "" {
+		fmt.Printf("# Benchmark (%s)\n\nRespuestas: `%s`\n\n", ctx, out)
+	} else {
+		fmt.Printf("## %s (%d casos)\n\n", ctx, len(vs))
+	}
 	fmt.Printf("- Aciertos: **%d de %d (%.1f %%)**\n- MATCH equivocados (lo peligroso): **%d**\n- Respuestas sin MATCH con coordenada de entrega: **%d**\n\n", ok, len(vs), 100*float64(ok)/float64(len(vs)), falseHits, unsafe)
 
 	table := func(title string, key func(verdict) string) {
@@ -287,6 +429,15 @@ func summarize(vs []verdict, district, out string, verbose bool) {
 	table("Acción esperada", func(v verdict) string { return v.c.ExpectedAction })
 	table("Dificultad", func(v verdict) string { return v.c.Difficulty })
 	table("Categoría", func(v verdict) string { return v.c.Category })
+	table("Distrito esperado", func(v verdict) string {
+		if v.c.ExpectedUbigeo == nil {
+			return "—"
+		}
+		if v.c.District != "" {
+			return v.c.District + " (" + *v.c.ExpectedUbigeo + ")"
+		}
+		return *v.c.ExpectedUbigeo
+	})
 
 	// Qué respondió el servicio para cada acción esperada.
 	conf := map[string]map[string]int{}
@@ -322,11 +473,15 @@ func summarize(vs []verdict, district, out string, verbose bool) {
 			}
 			return n
 		}
-		fmt.Printf("Distancia al POI de referencia en los MATCH correctos con coordenada (%d): mediana %.0f m, p90 %.0f m, a 50 m o menos %d, a 100 m o menos %d. Son POI, no puertas.\n\n",
+		fmt.Printf("Distancia a la coordenada de referencia en los MATCH correctos (%d): mediana %.0f m, p90 %.0f m, a 50 m o menos %d, a 100 m o menos %d.\n\n",
 			len(errs), errs[len(errs)/2], errs[int(0.9*float64(len(errs)-1))], within(50), within(100))
 	}
 
-	fmt.Printf("## Casos que no aciertan\n\n")
+	if !showCases {
+		fmt.Printf("Casos sin detalle: este grupo no se mira caso por caso.\n\n")
+		return
+	}
+	fmt.Printf("### Casos que no aciertan\n\n")
 	shown := 0
 	for _, v := range vs {
 		if v.ok || (!verbose && !v.falseHit && shown >= 40) {

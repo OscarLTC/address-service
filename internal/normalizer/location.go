@@ -265,7 +265,16 @@ func (n *Normalizer) locate(req Request, sres suffixResult, flags *flagSet) Loca
 		loc = n.fromFields(req, flags)
 	}
 
+	// "..., Lima" con el distrito ya dado en su campo (Miraflores): "Lima" es la
+	// provincia de ese distrito, no una ambigüedad.
+	// Un campo que dice "LIMA" no cuenta: puede ser el distrito o la provincia.
+	areaFits := sres.OK && sres.Entry == nil && loc.District != "" && (loc.Source == "FIELD" || loc.Source == "UBIGEO") &&
+		txt.Key(loc.District) != txt.Key(loc.Province) &&
+		txt.Key(sres.Department) == txt.Key(loc.Department) && (sres.Province == "" || txt.Key(sres.Province) == txt.Key(loc.Province))
 	for _, f := range sres.Flags {
+		if areaFits && strings.HasPrefix(f, "AMBIGUOUS_") {
+			continue
+		}
 		flags.add(f)
 	}
 	switch {

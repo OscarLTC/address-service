@@ -119,13 +119,20 @@ func main() {
 		fatal("límites", err)
 	}
 	centroids := districts.Centroids()
+	certified, err := resolver.LoadCertified(filepath.Join(*dataDir, "config", "certified_districts.json"))
+	if err != nil {
+		fatal("distritos certificados", err)
+	}
+	logger.Info("distritos certificados", "distritos", len(certified))
 	load := func() (*resolver.Resolver, error) {
 		snap, err := snapshot.Load(*snapPath)
 		if err != nil {
 			return nil, err
 		}
 		logger.Info("snapshot cargado", "version", snap.Version, "calles", len(snap.Streets), "verificadas", len(snap.Verified))
-		return resolver.New(norm, snap, centroids), nil
+		res := resolver.New(norm, snap, centroids)
+		res.SetCertified(certified)
+		return res, nil
 	}
 	if res, err := load(); err != nil {
 		logger.Warn("sin snapshot: /v1/geocode responde 503", "error", err)

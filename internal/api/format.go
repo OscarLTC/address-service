@@ -133,7 +133,7 @@ func ReportStatus(r resolver.Result) string {
 			return StatusApproximate
 		}
 		return StatusClarify
-	case has("STREET_NOT_FOUND") || has("EXTRAPOLATED_FROM_ANCHORS") || has("LONG_STREET_WITHOUT_ANCHOR"):
+	case has("DISTRICT_NOT_CERTIFIED") || has("STREET_NOT_FOUND") || has("EXTRAPOLATED_FROM_ANCHORS") || has("LONG_STREET_WITHOUT_ANCHOR"):
 		return StatusUnverified
 	case r.Decision == resolver.Reject:
 		return StatusInvalid

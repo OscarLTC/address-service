@@ -1,0 +1,10 @@
+{
+  "_doc": "Distritos donde el servicio puede aceptar sin revisión (AUTO_ACCEPT y ACCEPT_FLAGGED). Fuera de esta lista solo se aceptan direcciones ya verificadas (GPS de entrega u operador); lo demás va a revisión con DISTRICT_NOT_CERTIFIED. Un distrito entra cuando su medición (cmd/accuracy y el holdout de cmd/benchmark) cumple la meta de error. Ver docs/runbook.md.",
+  "districts": {
+    "150122": {
+      "name": "Miraflores",
+      "since": "2026-12-12",
+      "evidence": "Validación cruzada contra GPS: 99.8 % de acierto sin revisión (612 direcciones). Benchmark v2 holdout: 1 MATCH equivocado en 483 casos."
+    }
+  }
+}

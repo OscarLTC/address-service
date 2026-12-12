@@ -7,7 +7,11 @@
 package resolver
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
 	"math"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -96,9 +100,38 @@ type Resolver struct {
 	verified  map[string]*snapshot.Verified
 	hints     map[*snapshot.Street][]snapshot.Anchor
 	byID      map[int]*snapshot.Street
+	// certified son los distritos donde se acepta sin revisión (nil: todos).
+	certified map[string]bool
 	// directions cuenta, por nombre sin la dirección cardinal, cuántas variantes
 	// hay en la ciudad ("ANGAMOS" -> ESTE y OESTE: 2).
 	directions map[string]int
+}
+
+// SetCertified limita la aceptación sin revisión a esos distritos (nil: todos).
+// Se llama una vez, antes de usar el resolver.
+func (r *Resolver) SetCertified(codes map[string]bool) { r.certified = codes }
+
+// LoadCertified lee data/config/certified_districts.json. Sin archivo devuelve
+// nil: sin restricción.
+func LoadCertified(path string) (map[string]bool, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f struct {
+		Districts map[string]json.RawMessage `json:"districts"`
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	out := map[string]bool{}
+	for code := range f.Districts {
+		out[code] = true
+	}
+	return out, nil
 }
 
 var cardinal = map[string]bool{"ESTE": true, "OESTE": true, "NORTE": true, "SUR": true}
@@ -198,6 +231,12 @@ func (r *Resolver) resolve(req normalizer.Request, n normalizer.Result) (res Res
 	c := n.Components
 
 	defer func() {
+		// Fuera de un distrito certificado solo se acepta lo ya verificado.
+		if r.certified != nil && (res.Decision == AutoAccept || res.Decision == AcceptFlagged) &&
+			res.ResolutionType != "VERIFIED" && !r.certified[res.Ubigeo] {
+			res.Decision, res.Status = Review, "REVIEW_REQUIRED"
+			res.Flags = append(res.Flags, "DISTRICT_NOT_CERTIFIED")
+		}
 		if res.Location != nil {
 			res.LocationConfidence = locationConfidence(res.PrecisionLevel, res.Source,
 				hasFlag(res.Flags, "WIDE_INTERPOLATION") || hasFlag(res.Flags, "LONG_STREET_WITHOUT_ANCHOR"))
@@ -397,7 +436,12 @@ func (r *Resolver) candidates(d *districtIndex, typ, name string) []candidate {
 		if out[i].score != out[j].score {
 			return out[i].score > out[j].score
 		}
-		return len(out[i].street.Anchors) > len(out[j].street.Anchors)
+		if len(out[i].street.Anchors) != len(out[j].street.Anchors) {
+			return len(out[i].street.Anchors) > len(out[j].street.Anchors)
+		}
+		// Desempate estable: sin esto el orden dependía del recorrido del mapa y la
+		// misma dirección podía dar respuestas distintas en dos llamadas.
+		return out[i].street.ID < out[j].street.ID
 	})
 	return out
 }

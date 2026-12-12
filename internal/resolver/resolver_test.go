@@ -280,3 +280,28 @@ func TestEditsReplaceSnapshot(t *testing.T) {
 		t.Errorf("la marca vigente de la base debe contar: %d", d.Marks)
 	}
 }
+
+// Fuera de un distrito certificado no se acepta sin revisión, salvo lo verificado.
+func TestCertifiedDistricts(t *testing.T) {
+	r := newResolver(t)
+	req := normalizer.Request{Address: "Av. Las Palmeras 130", District: "Lince"}
+	if got := r.Geocode(req); got.Decision == resolver.Review {
+		t.Fatalf("sin lista de certificados debería aceptarse: %+v", got)
+	}
+	r.SetCertified(map[string]bool{"150122": true})
+	got := r.Geocode(req)
+	if got.Decision != resolver.Review || got.Location == nil {
+		t.Fatalf("Lince no está certificado: %+v", got)
+	}
+	found := false
+	for _, f := range got.Flags {
+		found = found || f == "DISTRICT_NOT_CERTIFIED"
+	}
+	if !found {
+		t.Errorf("falta DISTRICT_NOT_CERTIFIED: %v", got.Flags)
+	}
+	r.SetCertified(map[string]bool{"150116": true})
+	if got := r.Geocode(req); got.Decision == resolver.Review {
+		t.Errorf("Lince certificado debería aceptarse: %+v", got)
+	}
+}
