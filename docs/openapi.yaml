@@ -41,7 +41,11 @@ paths:
             `standard` (por defecto): el resultado completo del resolver.
             `report`: estado para entregar a puerta (MATCH, APPROXIMATE, CLARIFY,
             UNVERIFIED, OUT_OF_SCOPE, INVALID), dirección normalizada, coordenada con
-            su fuente, tiempos, advertencias y error. `simple`: estado, dirección,
+            su fuente, tiempos, advertencias y error.
+            La coordenada de entrega (`latitude`, `longitude`,
+            `usable_for_delivery: true`) solo viene con MATCH; en los demás casos el
+            punto va en `approximate_location` y no sirve para entregar.
+            `confidence` es `street_confidence` × `location_confidence`. `simple`: estado, dirección,
             coordenada, precisión y confianza.
           schema: { type: string, enum: [standard, report, simple], default: standard }
       requestBody:
@@ -74,7 +78,11 @@ paths:
             `standard` (por defecto): el resultado completo del resolver.
             `report`: estado para entregar a puerta (MATCH, APPROXIMATE, CLARIFY,
             UNVERIFIED, OUT_OF_SCOPE, INVALID), dirección normalizada, coordenada con
-            su fuente, tiempos, advertencias y error. `simple`: estado, dirección,
+            su fuente, tiempos, advertencias y error.
+            La coordenada de entrega (`latitude`, `longitude`,
+            `usable_for_delivery: true`) solo viene con MATCH; en los demás casos el
+            punto va en `approximate_location` y no sirve para entregar.
+            `confidence` es `street_confidence` × `location_confidence`. `simple`: estado, dirección,
             coordenada, precisión y confianza.
           schema: { type: string, enum: [standard, report, simple], default: standard }
         - in: header
@@ -166,6 +174,14 @@ components:
         - type: object
           properties:
             external_id: { type: string, description: Se devuelve tal cual (pedido, guía) }
+            scope:
+              type: array
+              items: { type: string }
+              example: ['150122']
+              description: |
+                Alcance del cliente: ubigeos o prefijos ("1501" es la provincia de Lima).
+                Una dirección fuera de ese alcance se responde OUT_OF_SCOPE aunque el
+                servicio la cubra. Es distinto del distrito escrito en la dirección.
     Components:
       type: object
       properties:
