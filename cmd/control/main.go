@@ -107,7 +107,7 @@ func main() {
 		if err != nil {
 			fatal("medición de acierto", err)
 		}
-		base := snapbuild.Options{OSMDir: *osmDir, DataDir: *dataDir, GoldenPath: *goldenPath, DSN: *dsn, ExcludeSplit: "test", GPSPaths: []string{*truth}}
+		base := snapbuild.Options{OSMDir: *osmDir, DataDir: *dataDir, GoldenPath: *goldenPath, DSN: *dsn, ExcludeSplit: "test", GPSPaths: []string{*truth}, GPSPlataAnchors: true}
 		if _, err := os.Stat(filepath.Join(*catastro, "numeracion.geojson")); err == nil {
 			base.CatastroDirs = []string{*catastro}
 		}

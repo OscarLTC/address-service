@@ -106,6 +106,10 @@ type Options struct {
 	// GPSIgnoreSplit hace entrar también las filas de GPS de ExcludeSplit: la
 	// validación cruzada aparta sus filas con GPSExclude.
 	GPSIgnoreSplit bool
+	// GPSPlataAnchors suma también las direcciones plata (entregas válidas sin la
+	// confirmación de dos días) como anclas de su número, nunca como direcciones
+	// verificadas ni en lugar de un ancla que ya exista.
+	GPSPlataAnchors bool
 }
 
 // Build construye el snapshot en memoria.
@@ -200,7 +204,7 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 		if o.GPSIgnoreSplit {
 			gpsSplit = ""
 		}
-		v, st, err := b.loadGPS(o.GPSPaths, gpsSplit, o.GPSExclude)
+		v, st, err := b.loadGPS(o.GPSPaths, gpsSplit, o.GPSExclude, o.GPSPlataAnchors)
 		if err != nil {
 			return nil, fmt.Errorf("gps de entrega: %w", err)
 		}
@@ -1008,7 +1012,7 @@ func (b *builder) loadVerified(dsn string) ([]snapshot.Verified, map[string]int,
 // anchorDistance, también como ancla de su número (reemplaza al ancla de OSM con el
 // mismo número). La partición sale de un hash de la dirección, así que una dirección
 // de test nunca entra por otro archivo.
-func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]bool) ([]snapshot.Verified, map[string]int, error) {
+func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]bool, plata bool) ([]snapshot.Verified, map[string]int, error) {
 	byName := map[string][]*snapshot.Street{}
 	for _, s := range b.streets {
 		byName[s.Ubigeo+"|"+s.Key] = append(byName[s.Ubigeo+"|"+s.Key], s)
@@ -1026,7 +1030,8 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 			return nil, nil, err
 		}
 		for _, r := range rows {
-			if r.VerificationMethod != "gps_entrega_oro" {
+			isPlata := r.VerificationMethod == "gps_entrega_plata"
+			if r.VerificationMethod != "gps_entrega_oro" && !(plata && isPlata) {
 				continue
 			}
 			if excludeSplit == "all" || excludeSplit != "" && r.Split == excludeSplit {
@@ -1056,7 +1061,12 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 			}
 			seen[hash] = true
 			p := geo.Point{lng, lat}
-			out = append(out, snapshot.Verified{KeyHash: hash, Ubigeo: n.Location.Ubigeo, Point: p, Method: "gps_entrega", Ref: "gps:" + r.ID})
+			ref := "gps:" + r.ID
+			if isPlata {
+				ref = "gpsp:" + r.ID
+			} else {
+				out = append(out, snapshot.Verified{KeyHash: hash, Ubigeo: n.Location.Ubigeo, Point: p, Method: "gps_entrega", Ref: ref})
+			}
 
 			c := n.Components
 			m := reNum.FindStringSubmatch(c.Number)
@@ -1078,13 +1088,26 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 				st["lejos_de_su_calle"]++
 				continue
 			}
+			if isPlata {
+				taken := false
+				for _, a := range s.Anchors {
+					taken = taken || a.Number == num
+				}
+				if taken {
+					st["plata_numero_ya_ubicado"]++
+					continue
+				}
+				s.Anchors = append(s.Anchors, snapshot.Anchor{Number: num, Point: p, Ref: ref})
+				st["plata_como_ancla"]++
+				continue
+			}
 			kept := s.Anchors[:0]
 			for _, a := range s.Anchors {
 				if a.Number != num {
 					kept = append(kept, a)
 				}
 			}
-			s.Anchors = append(kept, snapshot.Anchor{Number: num, Point: p, Ref: "gps:" + r.ID})
+			s.Anchors = append(kept, snapshot.Anchor{Number: num, Point: p, Ref: ref})
 			st["como_ancla"]++
 		}
 	}

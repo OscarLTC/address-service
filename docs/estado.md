@@ -156,6 +156,13 @@ El v1 (160 casos de Miraflores) daba 93.8 %: era optimista. Fuera de Miraflores,
 
 También salieron del v2: un error de orden entre calles empatadas que hacía que la misma dirección diera respuestas distintas (35 casos en paralelo; ahora 0) y ", Lima" al final con el distrito en su campo, que mandaba a revisión direcciones correctas.
 
+### Hacia un segundo distrito (2026-12-12)
+
+- **Ningún vecino publica su numeración.** Surquillo, Jesús María, San Isidro, Surco, Lince, Barranco, Pueblo Libre, Magdalena del Mar y San Borja: revisados GEOIDEP, sus portales y sus servidores. Magdalena tiene un GeoServer, pero sin capas de catastro. Plantilla para pedirla por la Ley 27806: `docs/solicitud-numeracion-municipal.md`.
+- **Anclas de GPS plata** (`snapshotbuild -gps-plata`, activo por defecto): las direcciones con entregas válidas que no llegan a oro entran como anclas de su número, nunca como verificadas ni en lugar de un ancla existente. Benchmark v2 sin certificación: Miraflores de 85 % a 91 % en dev y de 87 % a 89 % en holdout (el mismo error); Surquillo de 47 % a 68 % en holdout, Jesús María de 49 % a 75 %, Surco de 21 % a 46 %.
+- **Fuera de Miraflores el error de lo que se aceptaría sigue entre 8 % y 28 %:** la calle es correcta y el número se interpola a 50-150 m por falta de anclas. Ningún otro distrito se puede certificar todavía.
+- **Excepción a la certificación:** en distritos no certificados se acepta una puerta exacta donde ya se entregó (GPS oro) o que marcó un operador: fuera de Miraflores acertaron 33 de 33. Las puertas de GPS plata (96.8 %) no alcanzan.
+
 ### Toda Lima (referencia para los distritos siguientes)
 
 `go run ./cmd/geoeval -golden data/private/golden_gps_v3_nuevo.csv -quality oro -split test` (509 filas, la partición test nunca se usó como ancla):

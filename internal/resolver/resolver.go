@@ -231,9 +231,13 @@ func (r *Resolver) resolve(req normalizer.Request, n normalizer.Result) (res Res
 	c := n.Components
 
 	defer func() {
-		// Fuera de un distrito certificado solo se acepta lo ya verificado.
+		// Fuera de un distrito certificado solo se acepta lo ya verificado: la
+		// dirección misma o una puerta donde ya se entregó (GPS oro) o que marcó un
+		// operador. Fuera de Miraflores esas puertas acertaron 33 de 33.
+		exactKnown := res.PrecisionLevel == AddressPoint && (res.Source == "GPS_ENTREGA" || res.Source == "OPERADOR") &&
+			!hasFlag(res.Flags, "WIDE_INTERPOLATION")
 		if r.certified != nil && (res.Decision == AutoAccept || res.Decision == AcceptFlagged) &&
-			res.ResolutionType != "VERIFIED" && !r.certified[res.Ubigeo] {
+			res.ResolutionType != "VERIFIED" && !exactKnown && !r.certified[res.Ubigeo] {
 			res.Decision, res.Status = Review, "REVIEW_REQUIRED"
 			res.Flags = append(res.Flags, "DISTRICT_NOT_CERTIFIED")
 		}
@@ -667,6 +671,8 @@ func anchorSource(ref string) string {
 		return "CATASTRO_MUNICIPAL"
 	case "gps":
 		return "GPS_ENTREGA"
+	case "gpsp":
+		return "GPS_ENTREGA_PLATA"
 	case "manual", "obs":
 		return "OPERADOR"
 	case "osm":

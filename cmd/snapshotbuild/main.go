@@ -23,6 +23,7 @@ func main() {
 	out := flag.String("out", "data/snapshot/lima.snap", "snapshot de salida")
 	flag.StringVar(&o.DSN, "db", "", "si se indica, suma las direcciones verificadas de la base (pin de operador), las ediciones manuales y los alias")
 	flag.StringVar(&o.ExcludeSplit, "exclude-split", "test", "partición del dataset de oro que no se usa como ancla (test o all; all sirve para diagnosticar en dev)")
+	flag.BoolVar(&o.GPSPlataAnchors, "gps-plata", true, "suma también las direcciones plata del GPS como anclas (nunca como verificadas)")
 	gps := flag.String("gps", "", "datasets de GPS de entrega de cmd/gpsimport, separados por coma: sus filas oro fuera de -exclude-split entran como direcciones verificadas y anclas (deben estar en data/private/)")
 	catastro := flag.String("catastro", "", "directorios de cmd/catastrofetch, separados por coma: la numeración municipal entra como anclas")
 	flag.BoolVar(&o.CatastroReplacesOSM, "catastro-replaces-osm", false, "quita las anclas de OSM de las calles con numeración del catastro")

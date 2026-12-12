@@ -7,6 +7,7 @@ Procedimientos de operación del servicio. Plano de datos: `cmd/resolver`. Plano
 1. Construir el snapshot desde OSM, la numeración municipal (ADR 0007), el GPS de entrega oro (salvo la partición test) y las direcciones verificadas de la base:
    ```bash
    go run ./cmd/catastrofetch -out data/catastro/150122   # solo si hace falta actualizarla
+   # -gps-plata (por defecto) suma las direcciones plata como anclas, nunca como verificadas
    go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -catastro data/catastro/150122 \
      -gps data/private/golden_gps_v3.csv -db "$DATABASE_URL"
    ```
