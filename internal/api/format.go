@@ -119,7 +119,7 @@ func ReportStatus(r resolver.Result) string {
 	switch {
 	case r.Status == "OUT_OF_SCOPE":
 		return StatusOutOfScope
-	case has("EMPTY_ADDRESS") || (c.StreetName == "" && c.Urbanization == "" && c.Block == "" && (c.Number == "" || len(c.Number) > 5)):
+	case has("EMPTY_ADDRESS") || has("NEGATIVE_NUMBER") || (!hasLetter(c.StreetName) && c.StreetType == "" && c.Urbanization == "" && c.Block == "" && (c.Number == "" || len(c.Number) > 5 || c.StreetName != "")):
 		// Sin vía ni zona, un número de 6 cifras o más no es una puerta (un teléfono, un código).
 		return StatusInvalid
 	case c.StreetName == "" || c.Number == "" || c.Number == "S/N":
@@ -139,6 +139,15 @@ func ReportStatus(r resolver.Result) string {
 		return StatusInvalid
 	}
 	return StatusClarify
+}
+
+func hasLetter(s string) bool {
+	for _, r := range s {
+		if r >= 'A' && r <= 'Z' || r == 'Ñ' {
+			return true
+		}
+	}
+	return false
 }
 
 var errorMessages = map[string]string{

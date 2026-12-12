@@ -12,7 +12,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
-	"math"
 	"net/http"
 	"runtime"
 	"strconv"
@@ -37,6 +36,8 @@ type GeocodeResponse struct {
 	resolver.Result
 	DatasetVersion string `json:"dataset_version"`
 	ProcessingUS   int64  `json:"processing_us"`
+	// stages son los tiempos por etapa, para el formato report.
+	stages resolver.Stages
 }
 
 type normalizeResponse struct {
@@ -193,11 +194,8 @@ func (s *Server) geocode(w http.ResponseWriter, r *http.Request) {
 func (s *Server) render(format string, it Item, resp GeocodeResponse) any {
 	switch format {
 	case FormatReport:
-		start := time.Now()
-		s.cfg.Normalizer.Normalize(it.Request)
-		norm := Millis(time.Since(start))
-		total := float64(resp.ProcessingUS) / 1000
-		out := Report(it.Address, resp.Result, Timing{NormalizationMS: norm, GeocodingMS: math.Max(0, math.Round((total-norm)*1000)/1000), TotalMS: total})
+		st := resp.stages
+		out := Report(it.Address, resp.Result, Timing{NormalizationMS: Millis(st.Normalize), GeocodingMS: Millis(st.Resolve), TotalMS: Millis(st.Normalize + st.Resolve)})
 		out.ExternalID = it.ExternalID
 		return out
 	case FormatSimple:
@@ -210,15 +208,15 @@ func (s *Server) render(format string, it Item, resp GeocodeResponse) any {
 
 func (s *Server) resolve(rv *resolver.Resolver, it Item, client string) GeocodeResponse {
 	start := time.Now()
-	res := rv.Geocode(it.Request)
-	us := time.Since(start).Microseconds()
+	res, stages := rv.GeocodeTimed(it.Request)
+	us := (stages.Normalize + stages.Resolve).Microseconds()
 	s.metrics.decision(res.Decision, res.PrecisionLevel)
 	s.cfg.Events.Push(Event{
 		Time: start.UTC(), Client: client, ExternalID: it.ExternalID, Decision: res.Decision,
 		ResolutionType: res.ResolutionType, PrecisionLevel: res.PrecisionLevel, Score: res.Score,
 		ProcessingUS: us, DatasetVersion: rv.Version(), NormalizerVersion: res.Normalized.Version,
 	})
-	return GeocodeResponse{ExternalID: it.ExternalID, Result: res, DatasetVersion: rv.Version(), ProcessingUS: us}
+	return GeocodeResponse{ExternalID: it.ExternalID, Result: res, DatasetVersion: rv.Version(), ProcessingUS: us, stages: stages}
 }
 
 // batch resuelve un lote y responde NDJSON en el orden de entrada. Las direcciones

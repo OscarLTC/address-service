@@ -1773,6 +1773,74 @@
    "flags_contain": [
     "STREET_TYPE_FROM_NAME"
    ]
+  },
+  {
+   "name": "numero_adelante_antes_de_de",
+   "input": {
+    "address": "615 de los Olivares",
+    "district": "Miraflores"
+   },
+   "expect": {
+    "street_name": "DE LOS OLIVARES",
+    "number": "615"
+   },
+   "flags_contain": [
+    "NUMBER_BEFORE_STREET"
+   ]
+  },
+  {
+   "name": "fecha_no_es_numero_adelante",
+   "input": {
+    "address": "Calle 2 de Junio 330",
+    "district": "Miraflores"
+   },
+   "expect": {
+    "street_name": "2 DE JUNIO",
+    "number": "330"
+   },
+   "flags_absent": [
+    "NUMBER_BEFORE_STREET"
+   ]
+  },
+  {
+   "name": "dos_numeros_alternativos",
+   "input": {
+    "address": "Av Los Ficus 400 o 770",
+    "district": "Miraflores"
+   },
+   "expect": {
+    "street_name": "LOS FICUS",
+    "number": "400"
+   },
+   "flags_contain": [
+    "MULTIPLE_NUMBERS"
+   ]
+  },
+  {
+   "name": "numero_negativo",
+   "input": {
+    "address": "Av Los Ficus -1057",
+    "district": "Miraflores"
+   },
+   "expect": {
+    "number": "1057"
+   },
+   "flags_contain": [
+    "NEGATIVE_NUMBER"
+   ]
+  },
+  {
+   "name": "guion_separador_no_es_negativo",
+   "input": {
+    "address": "Av Los Ficus - 1057",
+    "district": "Miraflores"
+   },
+   "expect": {
+    "number": "1057"
+   },
+   "flags_absent": [
+    "NEGATIVE_NUMBER"
+   ]
   }
  ]
 }

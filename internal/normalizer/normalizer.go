@@ -221,9 +221,15 @@ func (n *Normalizer) Normalize(req Request) Result {
 
 	res.Location = n.locate(req, sres, flags)
 	tokens = n.dropLeadingNoise(tokens, flags)
+	tokens = n.alternativeNumbers(tokens, flags)
 	tokens = n.numberFirst(tokens, flags)
 	n.parse(tokens, &res, flags)
 	n.applyNumberField(req.Number, &res, flags)
+	// "Av. Reducto -1057": un guion pegado al número es un signo, no un separador
+	// ("Reducto - 1057" sí lo es). Se mira el texto original: la limpieza lo borra.
+	if m := reNegative.FindStringSubmatch(req.Address); m != nil && m[1] == res.Components.Number {
+		flags.add("NEGATIVE_NUMBER")
+	}
 	// "515-525": dos puertas del mismo lado unidas por guion son un rango, no una
 	// puerta y su interior ("285 303" sí es puerta e interior).
 	for _, m := range reRange.FindAllStringSubmatch(req.Address, -1) {
@@ -493,6 +499,31 @@ func (n *Normalizer) dropLeadingNoise(tokens []string, flags *flagSet) []string 
 	return tokens
 }
 
+// unitsAfter deja el número (al final de tokens) antes del primer interior o manzana.
+func (n *Normalizer) unitsAfter(tokens []string) []string {
+	num := tokens[len(tokens)-1]
+	rest := tokens[:len(tokens)-1]
+	for i, t := range rest {
+		if n.isUnit(t) || n.isStructural(t) {
+			out := append(append([]string{}, rest[:i]...), num)
+			return append(out, rest[i:]...)
+		}
+	}
+	return tokens
+}
+
+// alternativeNumbers detecta dos puertas posibles ("Larco 400 o 770", "400/770"):
+// deja la primera y marca la dirección, que no se puede aceptar sola.
+func (n *Normalizer) alternativeNumbers(tokens []string, flags *flagSet) []string {
+	for i := 0; i+2 < len(tokens); i++ {
+		if reDigits.MatchString(tokens[i]) && (tokens[i+1] == "O" || tokens[i+1] == "U") && reDigits.MatchString(tokens[i+2]) {
+			flags.add("MULTIPLE_NUMBERS")
+			return append(append([]string{}, tokens[:i+1]...), tokens[i+3:]...)
+		}
+	}
+	return tokens
+}
+
 // numberFirst pasa el número de puerta escrito antes de la vía ("770 Larco",
 // "494 2 de Mayo") detrás del nombre, antes del interior si lo hay. No toca
 // nombres que empiezan con número ("28 de Julio 1088") ni manzanas ("12 Mz A").
@@ -501,6 +532,14 @@ func (n *Normalizer) numberFirst(tokens []string, flags *flagSet) []string {
 		return tokens
 	}
 	next := tokens[1]
+	// "2 de Mayo" es un nombre; "615 de la Reserva" no: no hay día 615.
+	if (next == "DE" || next == "DEL") && len(tokens) > 2 {
+		if v, _ := strconv.Atoi(tokens[0]); v > 31 {
+			out := append(append([]string{}, tokens[1:]...), tokens[0])
+			flags.add("NUMBER_BEFORE_STREET")
+			return n.unitsAfter(out)
+		}
+	}
 	if next == "DE" || next == "DEL" || n.isStructural(next) || n.isUnit(next) || reDigits.MatchString(next) && (len(tokens) < 3 || tokens[2] != "DE") {
 		return tokens
 	}
@@ -524,6 +563,8 @@ func (n *Normalizer) numberFirst(tokens []string, flags *flagSet) []string {
 	flags.add("NUMBER_BEFORE_STREET")
 	return out
 }
+
+var reNegative = regexp.MustCompile(`(?:^|[\s,])-(\d{1,5})(?:\s|,|$)`)
 
 var reRange = regexp.MustCompile(`(?:^|\s)(\d{2,5})\s*-\s*(\d{2,5})(?:\s|,|$)`)
 

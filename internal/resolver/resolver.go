@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"addrsvc/internal/geo"
 	"addrsvc/internal/normalizer"
@@ -50,14 +51,14 @@ type Result struct {
 	// Source dice de dónde sale la coordenada: CATASTRO_MUNICIPAL, GPS_ENTREGA,
 	// OPERADOR u OSM (puntos de dirección), MIXED si se interpoló entre fuentes,
 	// BLOCK_MODEL, STREET, AREA o DISTRICT.
-	Source     string            `json:"source,omitempty"`
+	Source string `json:"source,omitempty"`
 	// LocationConfidence es la probabilidad de que la coordenada caiga dentro del
 	// umbral de su precisión, medida contra el GPS de entrega (locationConfidence).
 	// Score es la confianza en la calle; son cosas distintas.
-	LocationConfidence float64 `json:"location_confidence"`
-	Candidates []Candidate       `json:"candidates,omitempty"`
-	Normalized normalizer.Result `json:"normalized"`
-	Reason     string            `json:"reason,omitempty"`
+	LocationConfidence float64           `json:"location_confidence"`
+	Candidates         []Candidate       `json:"candidates,omitempty"`
+	Normalized         normalizer.Result `json:"normalized"`
+	Reason             string            `json:"reason,omitempty"`
 }
 
 // Point es una coordenada en la respuesta.
@@ -95,6 +96,19 @@ type Resolver struct {
 	verified  map[string]*snapshot.Verified
 	hints     map[*snapshot.Street][]snapshot.Anchor
 	byID      map[int]*snapshot.Street
+	// directions cuenta, por nombre sin la dirección cardinal, cuántas variantes
+	// hay en la ciudad ("ANGAMOS" -> ESTE y OESTE: 2).
+	directions map[string]int
+}
+
+var cardinal = map[string]bool{"ESTE": true, "OESTE": true, "NORTE": true, "SUR": true}
+
+// splitDirection separa la dirección cardinal final de una clave.
+func splitDirection(key string) (base, dir string) {
+	if i := strings.LastIndex(key, " "); i > 0 && cardinal[key[i+1:]] {
+		return key[:i], key[i+1:]
+	}
+	return key, ""
 }
 
 // New indexa el snapshot. centroids da un punto representativo por distrito.
@@ -103,6 +117,14 @@ func New(norm *normalizer.Normalizer, snap *snapshot.Snapshot, centroids map[str
 	for i := range snap.Verified {
 		v := &snap.Verified[i]
 		r.verified[v.KeyHash] = v
+	}
+	r.directions = map[string]int{}
+	seenDir := map[string]bool{}
+	for i := range snap.Streets {
+		if base, dir := splitDirection(snap.Streets[i].Key); dir != "" && !seenDir[base+"|"+dir] {
+			seenDir[base+"|"+dir] = true
+			r.directions[base]++
+		}
 	}
 	idx := func(u string) *districtIndex {
 		d := r.districts[u]
@@ -151,8 +173,27 @@ var stopword = map[string]bool{"LOS": true, "LAS": true, "DEL": true, "SAN": tru
 func (r *Resolver) Version() string { return r.snap.Version }
 
 // Geocode normaliza y resuelve una dirección.
-func (r *Resolver) Geocode(req normalizer.Request) (res Result) {
+func (r *Resolver) Geocode(req normalizer.Request) Result {
+	res, _ := r.GeocodeTimed(req)
+	return res
+}
+
+// Stages son los tiempos de cada etapa de una resolución.
+type Stages struct {
+	Normalize time.Duration // texto a componentes
+	Resolve   time.Duration // componentes a calle y coordenada
+}
+
+// GeocodeTimed resuelve y mide cada etapa en la misma llamada.
+func (r *Resolver) GeocodeTimed(req normalizer.Request) (Result, Stages) {
+	t0 := time.Now()
 	n := r.norm.Normalize(req)
+	t1 := time.Now()
+	res := r.resolve(req, n)
+	return res, Stages{Normalize: t1.Sub(t0), Resolve: time.Since(t1)}
+}
+
+func (r *Resolver) resolve(req normalizer.Request, n normalizer.Result) (res Result) {
 	res = Result{Normalized: n, Ubigeo: n.Location.Ubigeo, Flags: append([]string{}, n.Flags...)}
 	c := n.Components
 
@@ -202,6 +243,19 @@ func (r *Resolver) Geocode(req normalizer.Request) (res Result) {
 				near = &a.Point
 			}
 			best, loc, ambiguous, how := pick(cands, c.Number, near, r.hints, onlyTitles(c.StreetName))
+			// "Av. Angamos 700": la calle existe como Este y como Oeste. Si el
+			// cliente mandó el distrito, el número en ese distrito decide (con
+			// marca); si el distrito sale solo del texto, se pregunta.
+			if base, dir := splitDirection(best.street.Key); dir != "" && r.directions[base] > 1 {
+				if _, written := splitDirection(txt.Key(c.StreetName)); written == "" {
+					if n.Location.Source == "FIELD" || n.Location.Source == "UBIGEO" {
+						res.Flags = append(res.Flags, "DIRECTION_INFERRED")
+					} else {
+						res.Flags = append(res.Flags, "DIRECTION_MISSING")
+						ambiguous = true
+					}
+				}
+			}
 			res.StreetID, res.Score, res.ResolutionType = best.street.ID, best.score, best.match
 			res.Canonical = strings.TrimSpace(best.street.Type + " " + best.street.Name)
 			for i, cd := range cands {
@@ -1006,7 +1060,8 @@ func streetPoint(s *snapshot.Street) geo.Point {
 
 func decide(c candidate, loc location, ambiguous bool, flags []string) string {
 	for _, f := range flags {
-		if f == "DISTRICT_CONFLICT" || f == "AMBIGUOUS_LIMA" || f == "DUPLICATED_TEXT" || f == "NUMBER_RANGE" || f == "NUMBER_SUSPICIOUS" {
+		if f == "DISTRICT_CONFLICT" || f == "AMBIGUOUS_LIMA" || f == "DUPLICATED_TEXT" || f == "NUMBER_RANGE" || f == "NUMBER_SUSPICIOUS" ||
+			f == "MULTIPLE_NUMBERS" || f == "NEGATIVE_NUMBER" || f == "DIRECTION_MISSING" {
 			return Review
 		}
 	}

@@ -120,19 +120,19 @@ func main() {
 		if *district != "" {
 			req.Province, req.Department = "Lima", "Lima"
 		}
+		// Una dirección tarda decenas de microsegundos: se promedian reps llamadas,
+		// con las dos etapas medidas dentro de la misma llamada.
 		n := max(1, *reps)
-		t0 := time.Now()
-		for i := 0; i < n; i++ {
-			norm.Normalize(req)
-		}
-		t1 := time.Now()
 		var r resolver.Result
+		var sum resolver.Stages
 		for i := 0; i < n; i++ {
-			r = res.Geocode(req)
+			var st resolver.Stages
+			r, st = res.GeocodeTimed(req)
+			sum.Normalize += st.Normalize
+			sum.Resolve += st.Resolve
 		}
-		t2 := time.Now()
-		normD, totalD := t1.Sub(t0)/time.Duration(n), t2.Sub(t1)/time.Duration(n)
-		rep := api.Report(c.Input, r, api.Timing{NormalizationMS: api.Millis(normD), GeocodingMS: api.Millis(max(0, totalD-normD)), TotalMS: api.Millis(totalD)})
+		normD, resD := sum.Normalize/time.Duration(n), sum.Resolve/time.Duration(n)
+		rep := api.Report(c.Input, r, api.Timing{NormalizationMS: api.Millis(normD), GeocodingMS: api.Millis(resD), TotalMS: api.Millis(normD + resD)})
 		rep.CaseID = c.CaseID
 		results = append(results, rep)
 		verdicts = append(verdicts, judge(c, rep, refs[c.ExpectedReferenceID]))
