@@ -415,6 +415,11 @@ func (r *Resolver) candidates(d *districtIndex, typ, name string) []candidate {
 				if sim := similarity(key, s.Key); sim >= 0.82 {
 					add(s, 0.9*sim, "FUZZY")
 				}
+				// "MAUNEL TOVAR": comparte "TOVAR" y la otra palabra tiene un error de
+				// tipeo. La similitud de la clave entera la dejaba por debajo de 0.8.
+				if edits, ok := typoMatch(key, s.Key); ok {
+					add(s, typoScore-0.01*float64(edits), "TYPO")
+				}
 			}
 		}
 	}
