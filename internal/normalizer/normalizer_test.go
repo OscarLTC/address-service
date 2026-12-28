@@ -185,3 +185,21 @@ func TestStreetOnlyKeepsDistrictLikeSurname(t *testing.T) {
 }
 
 func txtFold(s string) string { return strings.NewReplacer("Ó", "O", "Á", "A").Replace(s) }
+
+func TestTextAfterTheDoorNumber(t *testing.T) {
+	n := newNormalizer(t)
+	cases := []struct{ in, street, number string }{
+		{"Calle General Recavarren 900, Entre la cuadra 2 y 3 de Pardo", "GENERAL RECAVARREN", "900"},
+		{"Aristides Aljovin 900, dto 101, Entre las Av La Paz y Benavides", "ARISTIDES ALJOVIN", "900"},
+		{"Jr. Entre Rios 245", "ENTRE RIOS", "245"},
+		{"Av Gnrl Cordova 900", "GENERAL CORDOVA", "900"},
+		{"Cmdte Aristides Aljovin 900", "COMANDANTE ARISTIDES ALJOVIN", "900"},
+		{"Calle Alm Lord Nelson 900", "ALMIRANTE LORD NELSON", "900"},
+	}
+	for _, c := range cases {
+		got := n.Normalize(normalizer.Request{Address: c.in, District: "Miraflores"}).Components
+		if got.StreetName != c.street || got.Number != c.number {
+			t.Errorf("%q: calle %q número %q, se esperaba %q %q", c.in, got.StreetName, got.Number, c.street, c.number)
+		}
+	}
+}

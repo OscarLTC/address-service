@@ -642,7 +642,10 @@ func (n *Normalizer) cutReference(tokens []string, sepBefore []bool) (addr, ref 
 	for i := 2; i < len(tokens); i++ {
 		casaDesc := n.lex.unit[txt.NoEnye(tokens[i])] == "CASA" && !n.unitApplies(tokens, i) &&
 			(i == len(tokens)-1 || sepBefore[i] || !n.continuesUrbanization(tokens[:i], sepBefore))
-		if n.lex.refMarkers[txt.NoEnye(tokens[i])] || casaDesc {
+		// "900 entre la cuadra 2 y 3": lo que sigue ubica la puerta, no la nombra.
+		// Solo tras un número, para no cortar "Jr. Entre Ríos".
+		between := tokens[i] == "ENTRE" && strings.ContainsAny(tokens[i-1], "0123456789")
+		if n.lex.refMarkers[txt.NoEnye(tokens[i])] || casaDesc || between {
 			cut := i
 			if p := tokens[i-1]; p == "AL" || p == "A" || p == "POR" {
 				cut = i - 1

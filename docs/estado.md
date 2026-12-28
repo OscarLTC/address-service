@@ -201,6 +201,10 @@ Medido con `geoeval -split all -ubigeo`, en snapshots sin ningún GPS de entrega
 - Ninguno de los dos distritos queda para certificar.
 - El snapshot publicado no incluye esta fuente.
 
+### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
+
+"Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.
+
 ### Toda Lima (referencia para los distritos siguientes)
 
 `go run ./cmd/geoeval -golden data/private/golden_gps_v3_nuevo.csv -quality oro -split test` (509 filas, la partición test nunca se usó como ancla):

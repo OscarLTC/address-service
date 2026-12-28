@@ -1,5 +1,5 @@
 {
- "version": "0.6.0",
+ "version": "0.7.0",
  "street_types": {
   "CALLE": [
    "C",
@@ -98,7 +98,8 @@
    "DEPA",
    "DEPT",
    "APT",
-   "DOTO"
+   "DOTO",
+   "DTO"
   ],
   "OF": [
    "OF",
@@ -182,9 +183,12 @@
   "STO": "SANTO",
   "SN": "SAN",
   "GRAL": "GENERAL",
+  "GNRL": "GENERAL",
   "MCAL": "MARISCAL",
   "ALMTE": "ALMIRANTE",
+  "ALM": "ALMIRANTE",
   "CDTE": "COMANDANTE",
+  "CMDTE": "COMANDANTE",
   "CAP": "CAPITAN",
   "CRL": "CORONEL",
   "TTE": "TENIENTE",
