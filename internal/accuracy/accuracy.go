@@ -148,9 +148,9 @@ type Run struct {
 // Result es la respuesta a una fila de la verdad.
 type Result struct {
 	ID, Ubigeo, Decision, Precision, Canonical, Source string
-	Flags                                      []string
-	ErrorM                                     float64
-	Judgeable, OK                              bool
+	Flags                                              []string
+	ErrorM                                             float64
+	Judgeable, OK                                      bool
 }
 
 // SortedDistricts devuelve los distritos de más a menos filas.
