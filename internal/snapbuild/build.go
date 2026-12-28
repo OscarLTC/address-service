@@ -110,6 +110,9 @@ type Options struct {
 	// confirmación de dos días) como anclas de su número, nunca como direcciones
 	// verificadas ni en lugar de un ancla que ya exista.
 	GPSPlataAnchors bool
+	// LotesDirs son directorios de cmd/lotesfetch (data/lotes/<ubigeo>): los números
+	// de puerta de una capa de lotes entran como anclas, sin reemplazar a ninguna.
+	LotesDirs []string
 }
 
 // Build construye el snapshot en memoria.
@@ -198,6 +201,15 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 		}
 		log.Printf("catastro %s: %v", dir, st)
 	}
+	var lotesMeta []string
+	for _, dir := range o.LotesDirs {
+		st, source, err := b.loadLotes(dir)
+		if err != nil {
+			return nil, fmt.Errorf("lotes %s: %w", dir, err)
+		}
+		lotesMeta = append(lotesMeta, source)
+		log.Printf("lotes %s: %v", dir, st)
+	}
 	gpsMeta := ""
 	if len(o.GPSPaths) > 0 {
 		gpsSplit := *excludeSplit
@@ -258,6 +270,9 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 	if len(o.CatastroDirs) > 0 {
 		// Términos de GEOIDEP - GEOPERÚ: citar al proveedor y a la plataforma.
 		s.Meta["source_catastro"] = "Numeración municipal y vías: Municipalidad de Miraflores, vía GEOIDEP - GEOPERÚ (" + strings.Join(o.CatastroDirs, ",") + ")"
+	}
+	if len(lotesMeta) > 0 {
+		s.Meta["source_lotes"] = "Números de puerta de capas de lotes: " + strings.Join(lotesMeta, "; ")
 	}
 	s.SortAnchors()
 	return s, nil
@@ -903,8 +918,9 @@ func midpoint(typ string, raw json.RawMessage) (geo.Point, bool) {
 // dropOutOfSequence descarta las anclas de OSM que caen lejos de las dos anclas
 // vecinas en número cuando esas vecinas están cerca entre sí: un número mal
 // ubicado al otro extremo de la calle. dropInconsistent no las ve si no hay otra
-// ancla de la misma paridad a menos de 20 números. Las anclas de GPS de entrega y
-// de operadores no se tocan.
+// ancla de la misma paridad a menos de 20 números. Las anclas de capas de lotes
+// tampoco son oficiales y se tratan igual; las de GPS de entrega y de operadores
+// no se tocan.
 func (b *builder) dropOutOfSequence() int {
 	const (
 		maxGap       = 120   // números entre el ancla y cada vecina
@@ -921,7 +937,7 @@ func (b *builder) dropOutOfSequence() int {
 		sort.SliceStable(a, func(i, j int) bool { return a[i].Number < a[j].Number })
 		bad := map[int]bool{}
 		for i := 1; i+1 < len(a); i++ {
-			if !strings.HasPrefix(a[i].Ref, "osm:") {
+			if !strings.HasPrefix(a[i].Ref, "osm:") && !strings.HasPrefix(a[i].Ref, "lote:") {
 				continue
 			}
 			p, x, q := a[i-1], a[i], a[i+1]

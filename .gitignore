@@ -5,6 +5,7 @@ bin/
 data/private/
 data/osm/
 data/catastro/
+data/lotes/
 data/snapshot/
 private/
 data/benchmark/

@@ -104,6 +104,7 @@ func main() {
 	truth := flag.String("truth", "data/private/golden_gps_v3.csv", "con -build-without-refs: verdad de GPS que entra al snapshot salvo las referencias")
 	osmDir := flag.String("osm", "data/osm", "con -build-without-refs: datos de OSM")
 	catastro := flag.String("catastro", "", "con -build-without-refs: numeración municipal (data/catastro/<ubigeo>), separada por coma")
+	lotes := flag.String("lotes", "", "con -build-without-refs: capas de lotes de cmd/lotesfetch (data/lotes/<ubigeo>), separadas por coma")
 	dsn := flag.String("db", "", "con -build-without-refs: base del plano de control")
 	plata := flag.Bool("plata", true, "con -build-without-refs: suma las direcciones plata del GPS como anclas")
 	textOnly := flag.Bool("text-only", false, "ignora el distrito de cada caso (v2): solo el texto")
@@ -139,6 +140,11 @@ func main() {
 		for _, d := range strings.Split(*catastro, ",") {
 			if d = strings.TrimSpace(d); d != "" {
 				o.CatastroDirs = append(o.CatastroDirs, d)
+			}
+		}
+		for _, d := range strings.Split(*lotes, ",") {
+			if d = strings.TrimSpace(d); d != "" {
+				o.LotesDirs = append(o.LotesDirs, d)
 			}
 		}
 		for _, c := range bf.Cases {

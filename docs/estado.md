@@ -163,6 +163,44 @@ También salieron del v2: un error de orden entre calles empatadas que hacía qu
 - **Fuera de Miraflores el error de lo que se aceptaría sigue entre 8 % y 28 %:** la calle es correcta y el número se interpola a 50-150 m por falta de anclas. Ningún otro distrito se puede certificar todavía.
 - **Excepción a la certificación:** en distritos no certificados se acepta una puerta exacta donde ya se entregó (GPS oro) o que marcó un operador: fuera de Miraflores acertaron 33 de 33. Las puertas de GPS plata (96.8 %) no alcanzan.
 
+### Capa de lotes de Santiago de Surco, en modo medición (2026-12-15)
+
+Una capa pública de ArcGIS Online (`LotesSantiagoSurco`) tiene 12,755 lotes del oeste de Surco (Chacarilla, Las Gardenias, Higuereta, Pancho Fierro) con vía y número de puerta. **No es oficial:** es de una cuenta personal, no declara fuente ni licencia y cualquiera la puede editar. También trae datos tributarios del predio, que no se descargan.
+
+`cmd/lotesfetch` guarda una copia con fecha en `data/lotes/150140/` (solo vía, número, urbanización, manzana-lote y geometría). Con `snapshotbuild -lotes` (o `benchmark -lotes`), cada lote entra como ancla de su número en la calle cercana del mismo nombre, en el punto medio del lado que da a esa calle. Un ancla de lote nunca reemplaza a otra con el mismo número, y el GPS oro la reemplaza a ella. La fuente pública es `CAPA_DE_LOTES`. Entran 11,366 lotes; 861 no encuentran su calle porque OSM no la tiene.
+
+Benchmark v2 sin certificación, Surco:
+
+| | Sin la capa | Con la capa |
+|---|---:|---:|
+| dev | 57 % (76 MATCH equivocados) | 64 % (68) |
+| holdout | 46 % (86) | 49 % (77) |
+| dev, dentro de la zona de la capa (204 casos) | 72 % (19) | 90 % (10) |
+| holdout, dentro de la zona de la capa (179 casos) | 64 % (24) | 70 % (15) |
+
+- Los otros cuatro distritos no cambian.
+- Dentro de la zona, las puertas exactas de la capa aciertan en todos los casos (134 de 134 MATCH a 50 m o menos). Los MATCH equivocados que quedan vienen de 3 direcciones y ninguno es de la capa: un ancla de GPS plata a 84 m, un número repetido mal leído y una calle resuelta en otra a 1.2 km.
+- En el holdout la mejora es menor porque 39 de sus 179 casos no llegan a MATCH (calle ambigua o sin verificar), y ahí las anclas no influyen.
+- Fuera de la zona (55 % de los casos de Surco) nada cambia: 48 % en dev y 34 % en holdout.
+- Usarla con clientes requiere decidir sobre la fuente. Por ahora el snapshot publicado no la incluye.
+
+### Barranco y Cercado de Lima con datos del Instituto Catastral, en modo medición (2026-12-28)
+
+El ArcGIS del Instituto Catastral de Lima (ICL) publica las puertas de Barranco y las direcciones del Cercado. No se encontraron términos de uso. `cmd/iclfetch` baja solo vía, número y geometría a `data/lotes/150104/` y `data/lotes/150101/`, y entran con `-lotes`. Las puertas de Barranco no dicen su calle: se asigna por cercanía y las de esquina quedan fuera (entran 1,658 de 3,194). En el Cercado entran 45,840 de 53,896 números.
+
+Medido con `geoeval -split all -ubigeo`, en snapshots sin ningún GPS de entrega (todas las entregas son verdad independiente). "Sin revisión" es AUTO_ACCEPT y ACCEPT_FLAGGED:
+
+| Distrito y verdad | Sin revisión, antes → con ICL | Error sin revisión | A 50 m o menos (todas) |
+|---|---:|---:|---:|
+| Barranco, oro (44) | 66 % → 86 % | 14 % → 8 % | 68 % → 84 % |
+| Barranco, oro y plata (272) | 61 % → 78 % | 25 % → 22 % | 54 % → 66 % |
+| Cercado, oro (30) | 37 % → 57 % | 9 % → 0 % | 43 % → 77 % |
+| Cercado, oro y plata (624) | 42 % → 68 % | 38 % → 20 % | 36 % → 62 % |
+
+- Las filas oro son pocas; con plata el error incluye el ruido del GPS.
+- Ninguno de los dos distritos queda para certificar.
+- El snapshot publicado no incluye esta fuente.
+
 ### Toda Lima (referencia para los distritos siguientes)
 
 `go run ./cmd/geoeval -golden data/private/golden_gps_v3_nuevo.csv -quality oro -split test` (509 filas, la partición test nunca se usó como ancla):
@@ -201,6 +239,10 @@ Con `-split all` (1,660 filas) da casi lo mismo: 6.5 % y 22.1 %.
 El primero es de código; los demás no dependen del código.
 
 1. **Lo que va a revisión en Miraflores** (9 % de las direcciones): calles ambiguas, títulos abreviados ("Gnrl", "Cap.", "Cmdte") y números fuera del rango conocido. Confirmar por escrito con la municipalidad el uso de su numeración con clientes (ADR 0007). Antes de abrir el siguiente distrito, ver si su municipalidad publica la numeración y medir en la página Acierto. Fuera de Miraflores, AUTO_ACCEPT falla en el 8 %: hay que resolverlo antes de abrir el siguiente distrito.
+   - **Pendiente para después (2026-12-15), trabajo independiente:**
+     - Miraflores: títulos abreviados ("Gnrl", "Cap.", "Cmdte"; 12 direcciones) y números fuera del rango conocido (9). Las calles ambiguas (23) se quedan en revisión.
+     - Surco: decidir si la capa de lotes no oficial se usa con clientes (hoy solo en modo medición). Revisar los 3 MATCH equivocados de su zona: un ancla plata a 84 m, un número repetido mal leído y una calle resuelta a 1.2 km.
+     - Otras fuentes: el catastro de Barranco de 2020 (descarga de 6.3 MB) y Geo Llaqta de COFOPRI para Surquillo.
 2. **Decisiones de la Fase 0:**
    - el error máximo aceptado por nivel de precisión: con él se decide qué decisiones pasan sin revisión una vez corregido el error del punto 1;
    - quién opera la cola y con qué capacidad;

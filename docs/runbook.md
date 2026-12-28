@@ -57,6 +57,19 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
      -out data/private/benchmark_v2/resultados.json
    ```
 
+   Para medir una capa de lotes no oficial (por ahora solo Surco), se descarga una copia y se agrega `-lotes`:
+   ```bash
+   go run ./cmd/lotesfetch -out data/lotes/150140
+   go run ./cmd/benchmark ... -lotes data/lotes/150140
+   ```
+   El snapshot publicado no lleva `-lotes` mientras no se decida usar esa fuente con clientes.
+
+   Barranco y el Cercado se miden igual, con los datos del Instituto Catastral de Lima (`cmd/accuracy` también acepta `-lotes`):
+   ```bash
+   go run ./cmd/iclfetch -out data/lotes
+   go run ./cmd/snapshotbuild -out data/snapshot/diag.snap -catastro data/catastro/150122 -lotes data/lotes/150104,data/lotes/150101
+   ```
+
 Después se agrega a la lista con la fecha y la evidencia, se reinician el resolver y el admin (la lista se lee al arrancar) y se vuelve a correr el benchmark con la certificación.
 
 ## Rollback de snapshot

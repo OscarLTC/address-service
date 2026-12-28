@@ -677,6 +677,8 @@ func anchorSource(ref string) string {
 		return "OPERADOR"
 	case "osm":
 		return "OSM"
+	case "lote":
+		return "CAPA_DE_LOTES" // capa de lotes no oficial (snapshotbuild -lotes)
 	}
 	return "OTHER"
 }

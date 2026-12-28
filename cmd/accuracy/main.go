@@ -37,6 +37,7 @@ func main() {
 	rowsOut := flag.String("rows", "", "CSV con el resultado de cada fila, para diagnosticar (solo dentro de data/private/)")
 	catastro := flag.String("catastro", "", "directorios de cmd/catastrofetch, separados por coma")
 	catastroOSM := flag.Bool("catastro-replaces-osm", false, "quita las anclas de OSM de las calles con numeración del catastro")
+	lotes := flag.String("lotes", "", "capas de lotes (data/lotes/<ubigeo>), separadas por coma")
 	plata := flag.Bool("plata", true, "suma las direcciones plata del GPS como anclas")
 	verbose := flag.Bool("v", false, "muestra el log de la construcción de cada snapshot")
 	flag.Parse()
@@ -60,6 +61,11 @@ func main() {
 	for _, d := range strings.Split(*catastro, ",") {
 		if d = strings.TrimSpace(d); d != "" {
 			base.CatastroDirs = append(base.CatastroDirs, d)
+		}
+	}
+	for _, d := range strings.Split(*lotes, ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			base.LotesDirs = append(base.LotesDirs, d)
 		}
 	}
 	logOut := log.Writer()
