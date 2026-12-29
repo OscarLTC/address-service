@@ -39,6 +39,7 @@ func main() {
 	catastroOSM := flag.Bool("catastro-replaces-osm", false, "quita las anclas de OSM de las calles con numeración del catastro")
 	lotes := flag.String("lotes", "", "capas de lotes (data/lotes/<ubigeo>), separadas por coma")
 	plata := flag.Bool("plata", true, "suma las direcciones plata del GPS como anclas")
+	coherence := flag.Bool("gps-coherencia", false, "confirma las anclas de GPS que no son oro con la numeración de su calle")
 	verbose := flag.Bool("v", false, "muestra el log de la construcción de cada snapshot")
 	flag.Parse()
 	if *rowsOut != "" && !strings.HasPrefix(filepath.ToSlash(filepath.Clean(*rowsOut)), "data/private/") {
@@ -57,7 +58,7 @@ func main() {
 		log.Fatal(err)
 	}
 	base := snapbuild.Options{OSMDir: *osmDir, DataDir: *dataDir, GoldenPath: *goldenPath, DSN: *dsn, ExcludeSplit: "test", GPSPaths: []string{*truth},
-		CatastroReplacesOSM: *catastroOSM, GPSPlataAnchors: *plata}
+		CatastroReplacesOSM: *catastroOSM, GPSPlataAnchors: *plata, GPSCoherence: *coherence}
 	for _, d := range strings.Split(*catastro, ",") {
 		if d = strings.TrimSpace(d); d != "" {
 			base.CatastroDirs = append(base.CatastroDirs, d)

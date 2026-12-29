@@ -53,7 +53,7 @@ type Result struct {
 	ResolutionType string   `json:"resolution_type,omitempty"`
 	Flags          []string `json:"flags"`
 	// Source dice de dónde sale la coordenada: CATASTRO_MUNICIPAL, GPS_ENTREGA,
-	// OPERADOR u OSM (puntos de dirección), MIXED si se interpoló entre fuentes,
+	// GPS_ENTREGA_CONFIRMADO, GPS_ENTREGA_PLATA, OPERADOR u OSM (puntos de dirección), MIXED si se interpoló entre fuentes,
 	// BLOCK_MODEL, STREET, AREA o DISTRICT.
 	Source string `json:"source,omitempty"`
 	// LocationConfidence es la probabilidad de que la coordenada caiga dentro del
@@ -232,9 +232,10 @@ func (r *Resolver) resolve(req normalizer.Request, n normalizer.Result) (res Res
 
 	defer func() {
 		// Fuera de un distrito certificado solo se acepta lo ya verificado: la
-		// dirección misma o una puerta donde ya se entregó (GPS oro) o que marcó un
-		// operador. Fuera de Miraflores esas puertas acertaron 33 de 33.
-		exactKnown := res.PrecisionLevel == AddressPoint && (res.Source == "GPS_ENTREGA" || res.Source == "OPERADOR") &&
+		// dirección misma o una puerta donde ya se entregó (GPS oro, o GPS que la
+		// numeración de su calle confirma) o que marcó un operador. Fuera de
+		// Miraflores esas puertas acertaron 105 de 105 (35 oro y 70 confirmadas).
+		exactKnown := res.PrecisionLevel == AddressPoint && (res.Source == "GPS_ENTREGA" || res.Source == "GPS_ENTREGA_CONFIRMADO" || res.Source == "OPERADOR") &&
 			!hasFlag(res.Flags, "WIDE_INTERPOLATION")
 		if r.certified != nil && (res.Decision == AutoAccept || res.Decision == AcceptFlagged) &&
 			res.ResolutionType != "VERIFIED" && !exactKnown && !r.certified[res.Ubigeo] {
@@ -472,8 +473,8 @@ func locationConfidence(precision, source string, wide bool) float64 {
 	switch precision {
 	case AddressPoint:
 		switch {
-		case source == "CATASTRO_MUNICIPAL" || source == "GPS_ENTREGA" || source == "OPERADOR":
-			return 0.99 // catastro 99.5 % (441), GPS 99.1 % (111)
+		case source == "CATASTRO_MUNICIPAL" || source == "GPS_ENTREGA" || source == "GPS_ENTREGA_CONFIRMADO" || source == "OPERADOR":
+			return 0.99 // catastro 99.5 % (441), GPS 99.1 % (111), GPS confirmado 100 % (70)
 		case wide:
 			return 0.5 // OSM con el mismo número repetido lejos: 40 % (5)
 		default:
@@ -673,6 +674,8 @@ func anchorSource(ref string) string {
 		return "GPS_ENTREGA"
 	case "gpsp":
 		return "GPS_ENTREGA_PLATA"
+	case "gpsc":
+		return "GPS_ENTREGA_CONFIRMADO" // plata o candidata que la numeración de su calle confirma
 	case "manual", "obs":
 		return "OPERADOR"
 	case "osm":

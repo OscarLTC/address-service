@@ -201,6 +201,53 @@ Medido con `geoeval -split all -ubigeo`, en snapshots sin ningún GPS de entrega
 - Ninguno de los dos distritos queda para certificar.
 - El snapshot publicado no incluye esta fuente.
 
+### Más puertas con el mismo GPS de entrega, en modo medición (2026-12-29)
+
+De 72,858 entregas, las reglas del ADR 0005 dejan 2,063 direcciones oro y 19,902 plata; unas 23,000 direcciones se descartan, casi todas porque la entrega se marcó a más de 50 m de la llegada. `cmd/gpsdoors` midió qué se puede recuperar, comparando cada punto con la puerta oficial del mismo número donde hay catastro o capa de lotes (Miraflores, Surco oeste, Barranco y el Cercado):
+
+| Puerta | Puertas | A 50 m o menos de la puerta oficial |
+|---|---:|---:|
+| Oro actual | 1,348 | 99.8 % (427) |
+| Plata coherente con los números vecinos de su calle | 2,662 | 99.8 % (576) |
+| Descartada, con entregas que coinciden en días distintos | 614 | 99.6 % (250) |
+| Descartada, coherente con los números vecinos | 1,335 | 100 % (338) |
+| Plata a 25 m o menos de su calle, sin vecinos que la confirmen | 4,726 | 95.7 % (599) |
+| Descartada a 25 m o menos de su calle, sin confirmar | 2,917 | 85.8 % (459) |
+| Plata a más de 25 m de su calle | 1,756 | 12.2 % (181) |
+
+"Coherente" es caer a 40 m o menos de donde la ubican sus dos vecinos de la misma paridad, o del vecino de número más próximo. Las plata a más de 25 m de su calle entraban hasta hoy como anclas (el límite era 120 m) y casi todas están mal.
+
+Con esto, `gpsimport` guarda las direcciones descartadas como `gps_entrega_candidata` o `gps_entrega_repetida`, y `snapshotbuild -gps-coherencia` (también en `accuracy` y `benchmark`) las suma como anclas solo si se confirman, marca las plata coherentes y deja fuera lo que cae lejos de su calle. La fuente pública es `GPS_ENTREGA_CONFIRMADO` y cuenta como puerta conocida fuera de los distritos certificados, igual que el GPS oro. Las puertas de GPS confiables pasan de 1,351 a 4,644.
+
+Verdad nueva: `data/private/golden_gps_v4.csv` (los dos periodos, léxico 0.7.0). Validación cruzada, sin certificación:
+
+| | Sin coherencia | Con coherencia |
+|---|---:|---:|
+| Total: acierto de lo que pasa sin revisión | 88.6 % | 89.4 % |
+| Miraflores | 99.8 % | 99.8 % |
+| San Borja | 72.9 % | 79.3 % |
+| Pueblo Libre | 78.9 % | 84.2 % |
+| Jesús María | 87.8 % | 89.4 % |
+| Surquillo | 92.1 % | 93.2 % |
+| Santiago de Surco | 80.9 % | 82.1 % |
+
+Fuera de Miraflores, la puerta exacta de GPS confirmado acierta 70 de 70 y la de GPS oro, 35 de 35. La plata sin confirmar, 60 de 64.
+
+Benchmark v2 con la certificación activa (MATCH correctos; ninguno equivocado fuera de Miraflores):
+
+| Distrito, holdout | Sin coherencia | Con coherencia |
+|---|---:|---:|
+| Surquillo (517) | 28 | 94 |
+| Jesús María (453) | 0 | 67 |
+| Santiago de Surco (435) | 29 | 78 |
+| San Juan de Lurigancho (414) | 0 | 0 |
+| Miraflores (483) | 430 | 430 |
+
+- El acierto global mejora poco porque el error que queda no es de puertas conocidas: fuera de Miraflores, la interpolación del modelo de cuadras acierta el 65 % (190 direcciones) y es la mayor fuente de error. Eso solo se arregla con más puertas.
+- Lo que sí cambia es cuánto se acepta sin revisión fuera de Miraflores sin sumar errores.
+- 10,654 direcciones con GPS no entran porque su calle no se encuentra en el snapshot, y 9,324 porque son de manzana y lote o no traen número. Son las dos reservas de datos que siguen.
+- El snapshot publicado no usa todavía `-gps-coherencia`.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

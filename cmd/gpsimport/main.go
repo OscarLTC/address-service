@@ -3,7 +3,9 @@
 //
 // Agrupa las entregas por dirección normalizada (match_key + ubigeo), valida cada
 // grupo con internal/truth y escribe una fila por dirección en el formato del
-// dataset de oro, con verification_method gps_entrega_oro o gps_entrega_plata.
+// dataset de oro, con verification_method gps_entrega_oro o gps_entrega_plata. Las
+// direcciones descartadas quedan como gps_entrega_candidata, o gps_entrega_repetida si
+// sus entregas coinciden en días distintos: no son verdad, solo anclas posibles.
 // Entrada y salida contienen direcciones de clientes: solo dentro de data/private/.
 //
 //	go run ./cmd/gpsimport -in data/private/delivery_gps.csv -out data/private/golden_gps_v1.csv
@@ -44,6 +46,7 @@ func main() {
 	out := flag.String("out", "data/private/golden_gps_v1.csv", "dataset de coordenadas de verdad")
 	dataDir := flag.String("data", "data", "directorio de datos")
 	testPct := flag.Uint64("test-pct", 30, "porcentaje de direcciones en la partición test")
+	candidates := flag.Bool("candidatas", true, "guarda también las direcciones descartadas, como gps_entrega_candidata o gps_entrega_repetida")
 	flag.Parse()
 	if !private(*in) || !private(*out) {
 		log.Fatal("la entrada y la salida deben estar dentro de data/private/")
@@ -110,7 +113,17 @@ func main() {
 		res := truth.Resolve(addr, districts)
 		if res.Quality == "" {
 			stats["descartada:"+res.Reason]++
-			continue
+			// Lo descartado se guarda como candidata: no es verdad, pero el snapshot
+			// puede usarla como ancla si la confirma la numeración de su calle.
+			p, days, share, ok := truth.Candidate(addr, districts)
+			if !*candidates || !ok {
+				continue
+			}
+			res.Point, res.Quality, res.Valid = p, "candidata", 0
+			if truth.Repeated(days, share) {
+				res.Quality = "repetida"
+			}
+			res.Reason = fmt.Sprintf("%s; %d días coinciden (%.0f %% de las entregas)", res.Reason, days, share*100)
 		}
 		stats[res.Quality]++
 		first := g[0]

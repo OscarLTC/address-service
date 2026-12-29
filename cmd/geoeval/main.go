@@ -159,7 +159,7 @@ func main() {
 			continue
 		}
 		if *quality == "oro" && row.VerificationMethod != "gps_entrega_oro" ||
-			*quality == "plata" && !strings.HasPrefix(row.VerificationMethod, "gps_entrega_") {
+			*quality == "plata" && row.VerificationMethod != "gps_entrega_oro" && row.VerificationMethod != "gps_entrega_plata" {
 			continue
 		}
 		lat, err1 := strconv.ParseFloat(row.Lat, 64)

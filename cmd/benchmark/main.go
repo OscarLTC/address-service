@@ -107,6 +107,7 @@ func main() {
 	lotes := flag.String("lotes", "", "con -build-without-refs: capas de lotes de cmd/lotesfetch (data/lotes/<ubigeo>), separadas por coma")
 	dsn := flag.String("db", "", "con -build-without-refs: base del plano de control")
 	plata := flag.Bool("plata", true, "con -build-without-refs: suma las direcciones plata del GPS como anclas")
+	coherence := flag.Bool("gps-coherencia", false, "con -build-without-refs: confirma las anclas de GPS que no son oro con la numeración de su calle")
 	textOnly := flag.Bool("text-only", false, "ignora el distrito de cada caso (v2): solo el texto")
 	certifiedPath := flag.String("certified", "data/config/certified_districts.json", "distritos donde se acepta sin revisión (vacío: todos)")
 	concurrency := flag.Int("concurrency", 0, "si es mayor que 1, vuelve a resolver todo en paralelo y compara con la corrida secuencial")
@@ -136,7 +137,7 @@ func main() {
 	var snap *snapshot.Snapshot
 	if *build {
 		o := snapbuild.Options{OSMDir: *osmDir, DataDir: *dataDir, GoldenPath: "goldenset/golden_v1.csv", DSN: *dsn,
-			ExcludeSplit: "test", GPSPaths: []string{*truth}, GPSIgnoreSplit: true, GPSExclude: map[string]bool{}, GPSPlataAnchors: *plata}
+			ExcludeSplit: "test", GPSPaths: []string{*truth}, GPSIgnoreSplit: true, GPSExclude: map[string]bool{}, GPSPlataAnchors: *plata, GPSCoherence: *coherence}
 		for _, d := range strings.Split(*catastro, ",") {
 			if d = strings.TrimSpace(d); d != "" {
 				o.CatastroDirs = append(o.CatastroDirs, d)

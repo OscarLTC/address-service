@@ -110,6 +110,11 @@ type Options struct {
 	// confirmación de dos días) como anclas de su número, nunca como direcciones
 	// verificadas ni en lugar de un ancla que ya exista.
 	GPSPlataAnchors bool
+	// GPSCoherence confirma las anclas de GPS que no son oro con la numeración de
+	// su calle: deja fuera las que caen lejos de ella, marca como confirmadas las
+	// plata coherentes con sus vecinos y suma las candidatas repetidas o coherentes
+	// (ver addUnconfirmed).
+	GPSCoherence bool
 	// LotesDirs son directorios de cmd/lotesfetch (data/lotes/<ubigeo>): los números
 	// de puerta de una capa de lotes entran como anclas, sin reemplazar a ninguna.
 	LotesDirs []string
@@ -216,7 +221,7 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 		if o.GPSIgnoreSplit {
 			gpsSplit = ""
 		}
-		v, st, err := b.loadGPS(o.GPSPaths, gpsSplit, o.GPSExclude, o.GPSPlataAnchors)
+		v, st, err := b.loadGPS(o.GPSPaths, gpsSplit, o.GPSExclude, o.GPSPlataAnchors, o.GPSCoherence)
 		if err != nil {
 			return nil, fmt.Errorf("gps de entrega: %w", err)
 		}
@@ -1028,7 +1033,7 @@ func (b *builder) loadVerified(dsn string) ([]snapshot.Verified, map[string]int,
 // anchorDistance, también como ancla de su número (reemplaza al ancla de OSM con el
 // mismo número). La partición sale de un hash de la dirección, así que una dirección
 // de test nunca entra por otro archivo.
-func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]bool, plata bool) ([]snapshot.Verified, map[string]int, error) {
+func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]bool, plata, coherence bool) ([]snapshot.Verified, map[string]int, error) {
 	byName := map[string][]*snapshot.Street{}
 	for _, s := range b.streets {
 		byName[s.Ubigeo+"|"+s.Key] = append(byName[s.Ubigeo+"|"+s.Key], s)
@@ -1036,6 +1041,7 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 	st := map[string]int{}
 	seen := map[string]bool{}
 	var out []snapshot.Verified
+	var waiting []*unconfirmed
 	for _, path := range paths {
 		path = strings.TrimSpace(path)
 		if !strings.HasPrefix(filepath.ToSlash(filepath.Clean(path)), "data/private/") {
@@ -1047,7 +1053,8 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 		}
 		for _, r := range rows {
 			isPlata := r.VerificationMethod == "gps_entrega_plata"
-			if r.VerificationMethod != "gps_entrega_oro" && !(plata && isPlata) {
+			isCandidate := r.VerificationMethod == "gps_entrega_candidata" || r.VerificationMethod == "gps_entrega_repetida"
+			if r.VerificationMethod != "gps_entrega_oro" && !(plata && isPlata) && !(coherence && isCandidate) {
 				continue
 			}
 			if excludeSplit == "all" || excludeSplit != "" && r.Split == excludeSplit {
@@ -1078,7 +1085,7 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 			seen[hash] = true
 			p := geo.Point{lng, lat}
 			ref := "gps:" + r.ID
-			if isPlata {
+			if isPlata || isCandidate {
 				ref = "gpsp:" + r.ID
 			} else {
 				out = append(out, snapshot.Verified{KeyHash: hash, Ubigeo: n.Location.Ubigeo, Point: p, Method: "gps_entrega", Ref: ref})
@@ -1104,17 +1111,11 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 				st["lejos_de_su_calle"]++
 				continue
 			}
-			if isPlata {
-				taken := false
-				for _, a := range s.Anchors {
-					taken = taken || a.Number == num
-				}
-				if taken {
-					st["plata_numero_ya_ubicado"]++
-					continue
-				}
-				s.Anchors = append(s.Anchors, snapshot.Anchor{Number: num, Point: p, Ref: ref})
-				st["plata_como_ancla"]++
+			if isPlata || isCandidate {
+				// Las anclas sin confirmar se deciden al final, cuando la calle ya
+				// tiene las de oro y se conocen las demás plata.
+				waiting = append(waiting, &unconfirmed{street: s, number: num, point: p, id: r.ID, distance: d,
+					candidate: isCandidate, repeated: r.VerificationMethod == "gps_entrega_repetida"})
 				continue
 			}
 			kept := s.Anchors[:0]
@@ -1127,7 +1128,131 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 			st["como_ancla"]++
 		}
 	}
+	b.addUnconfirmed(waiting, coherence, st)
 	return out, st, nil
+}
+
+// unconfirmed es una dirección de GPS que no llega a oro y espera a ser ancla.
+type unconfirmed struct {
+	street    *snapshot.Street
+	number    int
+	point     geo.Point
+	id        string
+	distance  float64 // a su calle
+	candidate bool    // descartada por internal/truth (si no, es plata)
+	repeated  bool    // candidata con entregas que coinciden en días distintos
+}
+
+// Reglas de coherencia de un ancla de GPS sin confirmar. Medidas contra las puertas
+// oficiales del mismo número (catastro de Miraflores y capas de Surco, Barranco y el
+// Cercado), a 50 m o menos: plata coherente 99.8 % (576), candidata repetida 99.6 %
+// (250), candidata coherente 100 % (338). Sin ellas: plata a doorDistance o menos
+// 95.7 % (599), plata más lejos 12 % (181), candidata 86 % (459).
+const (
+	doorDistance       = 25.0 // metros a su calle
+	coherentDistance   = 40.0 // metros a donde la ubican sus vecinos
+	coherentGap        = 400  // salto máximo de numeración entre los dos vecinos
+	coherentNearNumber = 20   // diferencia máxima con el vecino de número más cercano
+)
+
+// addUnconfirmed suma como anclas las direcciones plata y las candidatas. Ninguna
+// reemplaza a un ancla con el mismo número. Con coherence:
+//
+//   - nada entra a más de doorDistance de su calle;
+//   - una plata coherente con los números vecinos, o una candidata repetida o
+//     coherente, entra como ancla confirmada ("gpsc:");
+//   - una plata sin vecinos que la confirmen entra como plata ("gpsp:");
+//   - las demás candidatas no entran.
+//
+// Sin coherence solo entran las plata, como antes.
+func (b *builder) addUnconfirmed(waiting []*unconfirmed, coherence bool, st map[string]int) {
+	name := func(s *snapshot.Street) string { return streetKey(s.Ubigeo, s.Type, s.Key) }
+	// Apoyo: las anclas que ya tiene la calle (todas sus componentes) y las plata.
+	support := map[string][]snapshot.Anchor{}
+	if coherence {
+		for _, s := range b.streets {
+			support[name(s)] = append(support[name(s)], s.Anchors...)
+		}
+		for _, u := range waiting {
+			if !u.candidate && u.distance <= doorDistance {
+				support[name(u.street)] = append(support[name(u.street)], snapshot.Anchor{Number: u.number, Point: u.point})
+			}
+		}
+	}
+	for _, u := range waiting {
+		s := u.street
+		ref := "gpsp:" + u.id
+		if coherence {
+			if u.distance > doorDistance {
+				st["sin_confirmar_lejos_de_su_calle"]++
+				continue
+			}
+			ok := u.repeated || coherent(support[name(s)], u.number, u.point)
+			if u.candidate && !ok {
+				st["candidata_sin_confirmar"]++
+				continue
+			}
+			if ok {
+				ref = "gpsc:" + u.id
+			}
+		}
+		taken := false
+		for _, a := range s.Anchors {
+			taken = taken || a.Number == u.number
+		}
+		if taken {
+			st["plata_numero_ya_ubicado"]++
+			continue
+		}
+		s.Anchors = append(s.Anchors, snapshot.Anchor{Number: u.number, Point: u.point, Ref: ref})
+		switch {
+		case strings.HasPrefix(ref, "gpsc:") && u.candidate:
+			st["candidata_confirmada_como_ancla"]++
+		case strings.HasPrefix(ref, "gpsc:"):
+			st["plata_coherente_como_ancla"]++
+		default:
+			st["plata_como_ancla"]++
+		}
+	}
+}
+
+// coherent dice si un punto cae donde los números vecinos de su calle ubican su
+// número: cerca de la interpolación entre los dos vecinos de su misma paridad o
+// cerca del vecino de numeración más próxima.
+func coherent(anchors []snapshot.Anchor, number int, p geo.Point) bool {
+	var lo, hi, near *snapshot.Anchor
+	nearGap := 0
+	for i := range anchors {
+		a := &anchors[i]
+		if a.Number == number {
+			continue
+		}
+		gap := a.Number - number
+		if gap < 0 {
+			gap = -gap
+		}
+		if near == nil || gap < nearGap {
+			near, nearGap = a, gap
+		}
+		if a.Number%2 != number%2 {
+			continue
+		}
+		if a.Number < number && (lo == nil || a.Number > lo.Number) {
+			lo = a
+		}
+		if a.Number > number && (hi == nil || a.Number < hi.Number) {
+			hi = a
+		}
+	}
+	if near != nil && nearGap <= coherentNearNumber && geo.DistanceM(p, near.Point) <= coherentDistance {
+		return true
+	}
+	if lo == nil || hi == nil || hi.Number-lo.Number > coherentGap {
+		return false
+	}
+	t := float64(number-lo.Number) / float64(hi.Number-lo.Number)
+	at := geo.Point{lo.Point[0] + t*(hi.Point[0]-lo.Point[0]), lo.Point[1] + t*(hi.Point[1]-lo.Point[1])}
+	return geo.DistanceM(p, at) <= coherentDistance
 }
 
 // loadManualStreets suma las calles trazadas a mano en el admin como tramos: si una

@@ -24,6 +24,7 @@ func main() {
 	flag.StringVar(&o.DSN, "db", "", "si se indica, suma las direcciones verificadas de la base (pin de operador), las ediciones manuales y los alias")
 	flag.StringVar(&o.ExcludeSplit, "exclude-split", "test", "partición del dataset de oro que no se usa como ancla (test o all; all sirve para diagnosticar en dev)")
 	flag.BoolVar(&o.GPSPlataAnchors, "gps-plata", true, "suma también las direcciones plata del GPS como anclas (nunca como verificadas)")
+	flag.BoolVar(&o.GPSCoherence, "gps-coherencia", false, "confirma las anclas de GPS que no son oro con la numeración de su calle y suma las candidatas confirmadas (modo medición)")
 	gps := flag.String("gps", "", "datasets de GPS de entrega de cmd/gpsimport, separados por coma: sus filas oro fuera de -exclude-split entran como direcciones verificadas y anclas (deben estar en data/private/)")
 	catastro := flag.String("catastro", "", "directorios de cmd/catastrofetch, separados por coma: la numeración municipal entra como anclas")
 	lotes := flag.String("lotes", "", "directorios de cmd/lotesfetch, separados por coma: los números de las capas de lotes entran como anclas (no oficiales: modo medición)")

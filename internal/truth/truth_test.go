@@ -85,3 +85,33 @@ func TestBatchCounts(t *testing.T) {
 		}
 	}
 }
+
+func TestCandidate(t *testing.T) {
+	base := geo.Point{-77.0300, -12.0800}
+	near := geo.Point{-77.03005, -12.08005} // ~8 m
+	far := geo.Point{-77.0290, -12.0800}    // ~109 m
+	// Tres entregas sin llegada válida: dos coinciden en días distintos.
+	a := Address{Ubigeo: "150116", Deliveries: []Delivery{
+		{Day: "2026-09-01", Point: base, Arrival: &far},
+		{Day: "2026-09-08", Point: near, Arrival: &far},
+		{Day: "2026-09-09", Point: far},
+	}}
+	if res := Resolve(a, fakeDistricts{}); res.Quality != "" {
+		t.Fatalf("se esperaba descartada, salió %q", res.Quality)
+	}
+	p, days, share, ok := Candidate(a, fakeDistricts{})
+	if !ok || days != 2 || share < 0.66 || share > 0.67 || geo.DistanceM(p, base) > 10 {
+		t.Errorf("candidata: punto %v, días %d, parte %.2f, ok %v", p, days, share, ok)
+	}
+	if !Repeated(days, share) {
+		t.Error("dos días con dos tercios de las entregas es repetida")
+	}
+	if Repeated(1, 1) || Repeated(2, 0.5) {
+		t.Error("un solo día, o la mitad de las entregas, no es repetida")
+	}
+	// Sin entregas dentro del distrito no hay candidata.
+	out := Address{Ubigeo: "150116", Deliveries: []Delivery{{Day: "2026-09-01", Point: geo.Point{-77.10, -12.08}}}}
+	if _, _, _, ok := Candidate(out, fakeDistricts{}); ok {
+		t.Error("fuera del distrito no hay candidata")
+	}
+}

@@ -14,6 +14,8 @@
 //   - Con una sola entrega válida es "plata".
 //   - Si sus entregas válidas se contradicen, la dirección se descarta: no se sabe
 //     cuál es la buena.
+//   - Una dirección descartada puede quedar como "candidata" (Candidate): no es
+//     verdad y solo sirve con una confirmación aparte.
 package truth
 
 import (
@@ -105,6 +107,38 @@ func Resolve(a Address, districts Locator) Result {
 	}
 	return Result{Point: center, Quality: Silver, Reason: "una_sola_fecha", Valid: len(valid)}
 }
+
+// Candidate describe una dirección que Resolve descarta: el punto central de sus
+// entregas dentro del distrito, sin el control de la llegada ni el de lote. days es
+// en cuántos días distintos hay entregas a maxClusterSpread o menos de ese punto y
+// share, qué parte de las entregas son. No es verdad: quien la use debe confirmarla
+// con otra evidencia (ver snapbuild, anclas de GPS coherentes).
+func Candidate(a Address, districts Locator) (p geo.Point, days int, share float64, ok bool) {
+	var in []Delivery
+	for _, d := range a.Deliveries {
+		if inDistrict(districts, d.Point, a.Ubigeo) {
+			in = append(in, d)
+		}
+	}
+	if len(in) == 0 {
+		return p, 0, 0, false
+	}
+	p = medoid(in)
+	set := map[string]bool{}
+	n := 0
+	for _, d := range in {
+		if geo.DistanceM(d.Point, p) <= maxClusterSpread {
+			set[d.Day] = true
+			n++
+		}
+	}
+	return p, len(set), float64(n) / float64(len(in)), true
+}
+
+// Repeated dice si una candidata se repite lo bastante para tomarla por buena: en
+// dos días distintos o más y con al menos dos tercios de las entregas en el mismo
+// sitio. Contra las puertas oficiales de cuatro distritos acierta el 99.6 % (250).
+func Repeated(days int, share float64) bool { return days >= 2 && share >= 2.0/3 }
 
 // BatchCounts devuelve, para cada entrega, cuántas entregas de otras direcciones
 // se marcaron el mismo día a maxBatchDistance o menos. groups[i] es la dirección
