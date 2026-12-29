@@ -942,7 +942,7 @@ func (b *builder) dropOutOfSequence() int {
 		sort.SliceStable(a, func(i, j int) bool { return a[i].Number < a[j].Number })
 		bad := map[int]bool{}
 		for i := 1; i+1 < len(a); i++ {
-			if !strings.HasPrefix(a[i].Ref, "osm:") && !strings.HasPrefix(a[i].Ref, "lote:") {
+			if !strings.HasPrefix(a[i].Ref, "osm:") && !strings.HasPrefix(a[i].Ref, "lote:") && !strings.HasPrefix(a[i].Ref, "rango:") {
 				continue
 			}
 			p, x, q := a[i-1], a[i], a[i+1]

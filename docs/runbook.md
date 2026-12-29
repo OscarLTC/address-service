@@ -64,6 +64,12 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    ```
    El snapshot publicado no lleva `-lotes` mientras no se decida usar esa fuente con clientes.
 
+   Los rangos de numeración por cuadra del Instituto Catastral de Lima (por ahora útiles en Lince) entran igual:
+   ```bash
+   go run ./cmd/iclfetch -rangos 150116
+   go run ./cmd/accuracy ... -lotes data/rangos/150116
+   ```
+
    Para medir las anclas de GPS confirmadas por la numeración de su calle, la verdad debe traer las candidatas (`gpsimport` las guarda por defecto) y se agrega `-gps-coherencia`:
    ```bash
    go run ./cmd/gpsimport -in data/private/emsd_gps_all.csv -out data/private/golden_gps_v4.csv

@@ -91,6 +91,12 @@ func (b *builder) loadLotes(dir string) (map[string]int, string, error) {
 	if fc.Meta["asignar_calle"] == "cercania" {
 		grid = b.streetGrid()
 	}
+	// Los rangos por cuadra (cmd/iclfetch -rangos) son extremos de cuadra, no
+	// puertas: llevan su propia fuente.
+	refKind := "lote"
+	if fc.Meta["tipo"] == "rango" {
+		refKind = "rango"
+	}
 	added := map[key]*pending{}
 	var order []key
 	st := map[string]int{}
@@ -166,7 +172,7 @@ func (b *builder) loadLotes(dir string) (map[string]int, string, error) {
 			st["repetido"]++
 			continue
 		}
-		added[k] = &pending{a: snapshot.Anchor{Number: num, Point: pt, Ref: "lote:" + fmt.Sprint(f.ID)}}
+		added[k] = &pending{a: snapshot.Anchor{Number: num, Point: pt, Ref: refKind + ":" + fmt.Sprint(f.ID)}}
 		order = append(order, k)
 	}
 	for _, k := range order {

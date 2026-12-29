@@ -680,6 +680,8 @@ func anchorSource(ref string) string {
 		return "OPERADOR"
 	case "osm":
 		return "OSM"
+	case "rango":
+		return "RANGO_DE_CUADRA" // extremo de cuadra de una capa de rangos (iclfetch -rangos)
 	case "lote":
 		return "CAPA_DE_LOTES" // capa de lotes no oficial (snapshotbuild -lotes)
 	}

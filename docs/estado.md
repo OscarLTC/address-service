@@ -248,6 +248,37 @@ Benchmark v2 con la certificación activa (MATCH correctos; ninguno equivocado f
 - 10,654 direcciones con GPS no entran porque su calle no se encuentra en el snapshot, y 9,324 porque son de manzana y lote o no traen número. Son las dos reservas de datos que siguen.
 - El snapshot publicado no usa todavía `-gps-coherencia`.
 
+### Rangos de numeración por cuadra del Instituto Catastral, en modo medición (2026-12-29)
+
+La capa "Vias LM" del ICL trae, por tramo de calle, la cuadra y el primer y el último número de cada lado. Se buscaron también otras fuentes públicas (COFOPRI, ArcGIS Online, Overture, OpenAddresses, datos abiertos): ninguna da vía, número y punto para San Borja, San Isidro, Jesús María o Surquillo.
+
+Medida contra las puertas de GPS confiables, descartando los rangos que no son de la cuadra que dice su tramo:
+
+| Distrito | Puertas con rango | El rango las ubica a 50 m o menos |
+|---|---:|---:|
+| Lince (172 puertas) | 82 % | 97 % |
+| San Martín de Porres (447) | 39 % | 94 % |
+| Miraflores (1,544) | 65 % | 76 % |
+| Callao (48) | 40 % | 74 % |
+| Barranco (130) | 65 % | 67 % |
+| Surquillo (282) | 11 % | 61 % |
+| Santiago de Surco (726) | 19 % | 37 % |
+
+San Borja, San Isidro, Jesús María, San Miguel, La Molina, el Cercado, Pueblo Libre, Magdalena, Ate y San Juan de Lurigancho casi no tienen rangos.
+
+`iclfetch -rangos 150116,150135` guarda cada rango como dos puntos (el primer y el último número, a 10 m de cada esquina) en `data/rangos/<ubigeo>/`, y entran con `-lotes` como anclas de la fuente `RANGO_DE_CUADRA`, sin reemplazar a ninguna. Validación cruzada, con `-gps-coherencia`:
+
+| | Sin rangos | Con rangos |
+|---|---:|---:|
+| Lince (78): bien resuelto sin revisión | 70.5 % | 78.2 % |
+| Lince: acierto de lo que pasa sin revisión | 90.2 % | 96.8 % |
+| Lince: AUTO_ACCEPT | 16 de 16 | 23 de 23 |
+| San Martín de Porres (53) | 41.5 % y 81.5 % | sin cambio |
+
+- En Lince quedan 2 errores entre 63 direcciones sin revisión, a 55 m y 62 m. Son pocas filas para certificar.
+- En San Martín de Porres no cambia nada: de sus 12,109 tramos, 7,954 no tienen nombre de vía y la verdad oro del distrito es casi toda de manzana y lote.
+- El snapshot publicado no incluye esta fuente.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

@@ -10,7 +10,15 @@
 // Las puertas de Barranco no dicen su calle; el snapshot la asigna por cercanía y
 // descarta las de esquina.
 //
+// Con -rangos baja además, para los distritos que se indiquen, los rangos de
+// numeración por cuadra de la capa "Vias LM" (toda Lima). Cada rango de un lado de
+// la cuadra queda como dos puntos, el primer número y el último, cerca de los
+// extremos del tramo. Medidos contra puertas de GPS confiables, ubican el número a
+// 50 m o menos en Lince (97 %) y San Martín de Porres (94 %); en Surco y Surquillo
+// no llegan al 65 %, y otros distritos casi no tienen rangos.
+//
 //	go run ./cmd/iclfetch -out data/lotes
+//	go run ./cmd/iclfetch -rangos 150116,150135 -rangos-out data/rangos
 package main
 
 import (
@@ -27,6 +35,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"addrsvc/internal/geo"
 )
 
 const server = "https://sit.icl.gob.pe/arcgis/rest/services/"
@@ -71,14 +81,31 @@ func main() {
 	out := flag.String("out", "data/lotes", "directorio de salida (se crea <out>/<ubigeo>)")
 	size := flag.Int("page", 1000, "registros por página")
 	pause := flag.Duration("pause", 2*time.Second, "pausa entre páginas")
+	ranges := flag.String("rangos", "", "ubigeos de los que bajar los rangos de numeración por cuadra, separados por coma (en vez de las puertas)")
+	rangesOut := flag.String("rangos-out", "data/rangos", "directorio de salida de -rangos (se crea <dir>/<ubigeo>)")
+	dataDir := flag.String("data", "data", "directorio de datos (límites de distritos, para -rangos)")
 	flag.Parse()
 
 	client := &http.Client{Timeout: 3 * time.Minute}
+	if *ranges != "" {
+		districts, err := geo.LoadDistricts(filepath.Join(*dataDir, "geo", "districts.json"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		for _, u := range strings.Split(*ranges, ",") {
+			if u = strings.TrimSpace(u); u != "" {
+				if err := fetchRanges(client, districts, u, *rangesOut, *size, *pause); err != nil {
+					log.Fatalf("rangos %s: %v", u, err)
+				}
+			}
+		}
+		return
+	}
 	for _, s := range sources {
 		var all []feature
 		records := 0
 		for offset := 0; ; {
-			p, err := fetch(client, s, offset, *size)
+			p, err := fetch(client, s, offset, *size, nil)
 			if err != nil {
 				log.Fatalf("%s desde %d: %v", s.ubigeo, offset, err)
 			}
@@ -152,10 +179,13 @@ func doors(s source, f feature) []feature {
 
 // fetch pide una página en WGS84 y GeoJSON, ordenada por un campo único para que las
 // páginas no se pisen.
-func fetch(client *http.Client, s source, offset, count int) (*page, error) {
+func fetch(client *http.Client, s source, offset, count int, extra url.Values) (*page, error) {
 	q := url.Values{
 		"where": {"1=1"}, "outFields": {s.fields}, "outSR": {"4326"}, "f": {"geojson"},
 		"orderByFields": {"OBJECTID"}, "resultOffset": {strconv.Itoa(offset)}, "resultRecordCount": {strconv.Itoa(count)},
+	}
+	for k, v := range extra {
+		q[k] = v
 	}
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
@@ -183,4 +213,159 @@ func fetch(client *http.Client, s source, offset, count int) (*page, error) {
 		return &p, nil
 	}
 	return nil, lastErr
+}
+
+const rangesLayer = server + "AGOL_Servicios/CAPAS_BASE_GP/MapServer/24"
+
+// rangeInset es la distancia desde la esquina a la que se pone el primer y el
+// último número de una cuadra, sin pasar de un quinto del tramo.
+const rangeInset = 10.0
+
+// fetchRanges baja los tramos con rango dentro del rectángulo del distrito y los
+// guarda en el formato de capa de lotes. El snapshot descarta los puntos que caen
+// fuera del distrito.
+func fetchRanges(client *http.Client, districts *geo.Districts, ubigeo, out string, size int, pause time.Duration) error {
+	d := districts.ByCode(ubigeo)
+	if d == nil {
+		return fmt.Errorf("distrito desconocido")
+	}
+	box := [4]float64{180, 90, -180, -90}
+	for _, r := range d.Rings {
+		for _, p := range r {
+			box[0], box[1] = min(box[0], p[0]), min(box[1], p[1])
+			box[2], box[3] = max(box[2], p[0]), max(box[3], p[1])
+		}
+	}
+	q := url.Values{
+		"where":     {"l_add_from>'0' OR r_add_from>'0'"},
+		"outFields": {"OBJECTID_1,nom_calle,cuadra,l_add_from,l_add_to,r_add_from,r_add_to"},
+		"geometry":  {fmt.Sprintf("%f,%f,%f,%f", box[0], box[1], box[2], box[3])}, "geometryType": {"esriGeometryEnvelope"},
+		"inSR": {"4326"}, "orderByFields": {"OBJECTID_1"},
+	}
+	var all []feature
+	st := map[string]int{}
+	for offset := 0; ; {
+		p, err := fetch(client, source{layer: rangesLayer}, offset, size, q)
+		if err != nil {
+			return err
+		}
+		for _, f := range p.Features {
+			st["tramos"]++
+			all = append(all, rangePoints(ubigeo, f, st)...)
+		}
+		offset += len(p.Features)
+		log.Printf("%s: %d tramos, %d números", ubigeo, st["tramos"], len(all))
+		if len(p.Features) == 0 || !(p.Exceeded || p.Properties.Exceeded) && len(p.Features) < size {
+			break
+		}
+		time.Sleep(pause)
+	}
+	meta := map[string]string{
+		"source":     rangesLayer,
+		"provider":   "Instituto Catastral de Lima, rangos por cuadra (sin términos de uso publicados)",
+		"ubigeo":     ubigeo,
+		"via":        "via",
+		"numero":     "numero",
+		"tipo":       "rango",
+		"downloaded": time.Now().UTC().Format(time.RFC3339),
+	}
+	data, err := json.Marshal(map[string]any{"type": "FeatureCollection", "features": all, "_meta": meta})
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(out, ubigeo)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lotes.geojson"), data, 0o644); err != nil {
+		return err
+	}
+	log.Printf("%s: %d números (%v)", dir, len(all), st)
+	return nil
+}
+
+// rangePoints convierte los rangos de un tramo en puntos: el primer número de cada
+// lado cerca del inicio del tramo y el último cerca del final. Un rango que no es
+// de la cuadra que dice el tramo se descarta: suele ser de otra calle.
+func rangePoints(ubigeo string, f feature, st map[string]int) []feature {
+	var g struct {
+		Type        string          `json:"type"`
+		Coordinates json.RawMessage `json:"coordinates"`
+	}
+	var line [][2]float64
+	if json.Unmarshal(f.Geometry, &g) == nil {
+		switch g.Type {
+		case "LineString":
+			json.Unmarshal(g.Coordinates, &line)
+		case "MultiLineString":
+			var parts [][][2]float64
+			if json.Unmarshal(g.Coordinates, &parts) == nil && len(parts) == 1 {
+				line = parts[0]
+			}
+		}
+	}
+	if len(line) < 2 {
+		st["sin_geometria"]++
+		return nil
+	}
+	pts := make([]geo.Point, len(line))
+	total := 0.0
+	for i, c := range line {
+		pts[i] = geo.Point{c[0], c[1]}
+		if i > 0 {
+			total += geo.DistanceM(pts[i-1], pts[i])
+		}
+	}
+	if total == 0 {
+		st["sin_geometria"]++
+		return nil
+	}
+	inset := min(rangeInset, total/5)
+	str := func(k string) string {
+		v, _ := f.Properties[k].(string)
+		return strings.TrimSpace(v)
+	}
+	block, _ := f.Properties["cuadra"].(float64)
+	via := str("nom_calle")
+	var out []feature
+	for _, side := range []string{"l", "r"} {
+		from, err1 := strconv.Atoi(str(side + "_add_from"))
+		to, err2 := strconv.Atoi(str(side + "_add_to"))
+		if err1 != nil || err2 != nil || from <= 0 || to <= 0 {
+			continue
+		}
+		if block > 0 && (from/100 != int(block) || to/100 != int(block)) {
+			st["rango_de_otra_cuadra"]++
+			continue
+		}
+		st["rangos"]++
+		ends := []struct {
+			n  int
+			at float64
+		}{{from, inset}, {to, total - inset}}
+		if from == to {
+			ends = ends[:1]
+			ends[0].at = total / 2
+		}
+		for _, e := range ends {
+			p := along(pts, e.at)
+			geom, _ := json.Marshal(map[string]any{"type": "Point", "coordinates": []float64{p[0], p[1]}})
+			out = append(out, feature{Type: "Feature", ID: fmt.Sprintf("%s:%v-%s%d", ubigeo, f.Properties["OBJECTID_1"], side, e.n),
+				Geometry: geom, Properties: map[string]any{"via": via, "numero": strconv.Itoa(e.n)}})
+		}
+	}
+	return out
+}
+
+// along devuelve el punto a d metros del inicio de la línea.
+func along(pts []geo.Point, d float64) geo.Point {
+	for i := 1; i < len(pts); i++ {
+		l := geo.DistanceM(pts[i-1], pts[i])
+		if d <= l && l > 0 {
+			t := d / l
+			return geo.Point{pts[i-1][0] + t*(pts[i][0]-pts[i-1][0]), pts[i-1][1] + t*(pts[i][1]-pts[i-1][1])}
+		}
+		d -= l
+	}
+	return pts[len(pts)-1]
 }
