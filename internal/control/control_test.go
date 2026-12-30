@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"addrsvc/internal/geo"
 	"addrsvc/internal/normalizer"
 	"addrsvc/internal/resolver"
+	"addrsvc/internal/snapbuild"
 	"addrsvc/internal/snapshot"
 	"addrsvc/internal/txt"
 )
@@ -486,5 +488,95 @@ func TestAccuracyRunsAndActivity(t *testing.T) {
 	}
 	if act["150116"] == nil || act["150116"].Anchors < 1 {
 		t.Fatalf("actividad de Lince: %+v", act["150116"])
+	}
+}
+
+// Cola de puertas contra la base (migrations/0008). Usa un distrito inventado para
+// no tocar la cola real. Corre solo si ADDRSVC_TEST_DB está definido.
+func TestDoorQueue(t *testing.T) {
+	dsn := os.Getenv("ADDRSVC_TEST_DB")
+	if dsn == "" {
+		t.Skip("ADDRSVC_TEST_DB no definido")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(store.Close)
+	const tag, ubigeo = "prueba-puertas", "999999"
+	cleanup := func() {
+		for _, q := range []string{
+			`DELETE FROM decision_events WHERE actor = '` + tag + `'`,
+			`DELETE FROM door_reviews WHERE ubigeo_code = '` + ubigeo + `'`,
+		} {
+			if _, err := store.db.Exec(ctx, q); err != nil {
+				t.Errorf("limpieza: %v", err)
+			}
+		}
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	door := func(n int, lng float64) snapbuild.PendingDoor {
+		return snapbuild.PendingDoor{Key: snapbuild.DoorKey(ubigeo, "CALLE", "INVENTADA", n), Ubigeo: ubigeo, StreetID: 1, Street: "CALLE Inventada",
+			Number: n, Point: geo.Point{lng, -12.08}, Kind: "plata", GPSID: "GPS-" + strconv.Itoa(n), Distance: 8}
+	}
+	st, err := store.ImportDoors(ctx, []snapbuild.PendingDoor{door(100, -77.0300), door(120, -77.0302), door(140, -77.0304)}, tag)
+	if err != nil || st["nuevas"] != 3 {
+		t.Fatalf("carga: %v, %v", st, err)
+	}
+	open, err := store.ListDoors(ctx, "open", ubigeo, 10)
+	if err != nil || len(open) != 3 || open[0].Number != 100 || open[0].StreetOpen != 3 {
+		t.Fatalf("cola: %+v, %v", open, err)
+	}
+	if err := store.DecideDoor(ctx, open[0].ID, tag, "confirm", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DecideDoor(ctx, open[1].ID, tag, "reject", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DecideDoor(ctx, open[0].ID, tag, "reject", ""); !errors.Is(err, ErrDoorState) {
+		t.Errorf("decidir dos veces: %v, se esperaba ErrDoorState", err)
+	}
+
+	// Las decisiones llegan al snapshot por su puerta y su punto.
+	dec, err := snapbuild.LoadDoorDecisions(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := dec[door(100, 0).Key]; len(d) != 1 || !d[0].Confirmed {
+		t.Errorf("decisión de la 100: %+v", d)
+	}
+	if d := dec[door(120, 0).Key]; len(d) != 1 || d[0].Confirmed {
+		t.Errorf("decisión de la 120: %+v", d)
+	}
+
+	// Al volver a cargar: la 100 ya decidida en ese punto no vuelve, la 120 en otro
+	// punto sí, la 140 sigue y la 160 es nueva. Sin la 140 en la lista, se retira.
+	st, err = store.ImportDoors(ctx, []snapbuild.PendingDoor{door(100, -77.03001), door(120, -77.0350), door(140, -77.0304), door(160, -77.0306)}, tag)
+	if err != nil || st["ya_decididas"] != 1 || st["nuevas"] != 2 || st["ya_en_cola"] != 1 || st["retiradas"] != 0 {
+		t.Fatalf("segunda carga: %v, %v", st, err)
+	}
+	st, err = store.ImportDoors(ctx, []snapbuild.PendingDoor{door(160, -77.0306)}, tag)
+	if err != nil || st["retiradas"] != 2 {
+		t.Fatalf("tercera carga: %v, %v", st, err)
+	}
+
+	// Reabrir corrige una decisión.
+	if err := store.DecideDoor(ctx, open[0].ID, tag, "reopen", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DecideDoor(ctx, open[0].ID, tag, "reopen", ""); !errors.Is(err, ErrDoorState) {
+		t.Errorf("reabrir una abierta: %v", err)
+	}
+	ds, err := store.DoorDistricts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds {
+		if d.Ubigeo == ubigeo && (d.Open != 2 || d.Decided != 1) {
+			t.Errorf("resumen del distrito: %+v", d)
+		}
 	}
 }

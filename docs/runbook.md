@@ -78,6 +78,14 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    ```
    `cmd/gpsdoors` compara cada regla con las puertas oficiales; hay que repetirlo antes de cambiar sus umbrales. Con `-sin-calle data/private/calles_no_encontradas.csv` lista los nombres de calle que el snapshot no tiene y la calle sobre la que caen sus entregas: sirve para cargar alias en el editor.
 
+   Lo que la numeración no confirma va a la cola de puertas del admin (migración 0008), donde un operador lo confirma o lo rechaza mirando la calle:
+   ```bash
+   psql "$DATABASE_URL" -f migrations/0008_cola_de_puertas.sql   # una vez
+   go run ./cmd/snapshotbuild -out data/snapshot/diag_cola.snap -gps data/private/golden_gps_v4.csv -gps-coherencia \
+     -catastro data/catastro/150122 -db "$DATABASE_URL" -cola-puertas data/private/cola_puertas.csv
+   ```
+   El archivo se carga en el admin, en **Puertas de GPS → Cargar cola** (revisor o administrador). Reemplaza las puertas pendientes de los distritos que trae y no vuelve a preguntar por las ya decididas. Hay que construirlo con las mismas capas que el snapshot publicado: una capa de más ubica números que el publicado no tendrá. Las decisiones se aplican solas en cualquier snapshot construido con `-db` y `-gps`: la puerta confirmada entra como `GPS_ENTREGA_CONFIRMADO` y la rechazada no entra. Como la decisión vale para la fila de GPS de esa puerta, la medición sigue apartando esa fila en su partición o en su pliegue.
+
    Barranco y el Cercado se miden igual, con los datos del Instituto Catastral de Lima (`cmd/accuracy` también acepta `-lotes`):
    ```bash
    go run ./cmd/iclfetch -out data/lotes

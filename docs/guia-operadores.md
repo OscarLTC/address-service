@@ -48,6 +48,23 @@ Confirmar una alerta queda registrado en la auditoría con tu nombre.
 - **Irresoluble**: no hay forma de ubicar la dirección con lo que dice (texto corrupto, solo una referencia, un lote que no se ve). La nota es obligatoria y debe decir por qué, por ejemplo: "solo dice 'frente al parque', sin calle".
 - **Escalar**: crees que se puede resolver, pero necesitas que lo vea un revisor (dos lugares posibles, distrito contradictorio, calle que no existe en el mapa). Deja en la nota qué viste.
 
+## Puertas de GPS
+
+El botón **Puertas de GPS** abre la lista de puertas que marcó un repartidor al entregar y que los números vecinos de la calle no confirman. Cada una es una pregunta de sí o no: ¿ese número está donde cayó el punto rojo?
+
+1. **Mira el mapa.** La calle está resaltada y los números que ya se conocen alrededor aparecen como etiquetas grises. Si los vecinos suben o bajan en otro sentido, el punto está mal.
+2. **Mira la fachada** con **Ver la calle** (tecla V) y busca el número.
+3. **Decide:**
+   - **Sí, es aquí** (tecla S): ves el número en esa puerta, o una o dos puertas más allá en la misma cuadra y del mismo lado.
+   - **No es aquí** (tecla N): el número está en otra cuadra, en la vereda de enfrente o en otra calle.
+   - **No se ve** (tecla X): no hay imagen de la calle, la fachada no tiene número o no alcanzas a leerlo. No adivines: una puerta sin decidir no hace daño; una mal confirmada sí.
+
+Después de cada decisión se abre la puerta siguiente, que suele ser de la misma calle. Las decisiones entran al resolver con el snapshot siguiente: una puerta confirmada pasa a ser un número conocido de su calle y ayuda a ubicar a sus vecinas; una rechazada deja de usarse.
+
+Si te equivocaste, elige **Confirmadas**, **Rechazadas** o **No se ve** en la lista, abre la puerta y pulsa **Volver a la cola**.
+
+No muevas el punto ni lo corrijas aquí: si ves el número en otro lugar, rechaza la puerta y, si quieres, ponlo con **Número de puerta** en el editor de calles.
+
 ## Editor de calles
 
 Completa las calles que el mapa conoce mal. Lo que guardas se ve de inmediato en el editor y en las sugerencias, y entra al resolver con el snapshot siguiente.

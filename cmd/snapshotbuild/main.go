@@ -2,6 +2,9 @@
 // y lo escribe en disco.
 //
 //	go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -gps data/private/golden_gps_v3.csv -db "$DATABASE_URL"
+//
+// Con -gps-coherencia y -cola-puertas escribe además las puertas de GPS que quedan
+// sin confirmar, para cargarlas en la cola de puertas del admin.
 package main
 
 import (
@@ -29,7 +32,17 @@ func main() {
 	catastro := flag.String("catastro", "", "directorios de cmd/catastrofetch, separados por coma: la numeración municipal entra como anclas")
 	lotes := flag.String("lotes", "", "directorios de cmd/lotesfetch, separados por coma: los números de las capas de lotes entran como anclas (no oficiales: modo medición)")
 	flag.BoolVar(&o.CatastroReplacesOSM, "catastro-replaces-osm", false, "quita las anclas de OSM de las calles con numeración del catastro")
+	doorQueue := flag.String("cola-puertas", "", "con -gps-coherencia: escribe aquí las puertas de GPS sin confirmar, para la cola de puertas del admin (dentro de data/private/)")
 	flag.Parse()
+	if *doorQueue != "" {
+		if !strings.HasPrefix(filepath.ToSlash(filepath.Clean(*doorQueue)), "data/private/") {
+			log.Fatal("-cola-puertas lleva puntos de entrega: debe estar dentro de data/private/")
+		}
+		if !o.GPSCoherence || *gps == "" {
+			log.Fatal("-cola-puertas necesita -gps y -gps-coherencia")
+		}
+		o.PendingDoors = &[]snapbuild.PendingDoor{}
+	}
 	o.CatastroDirs = splitList(*catastro)
 	o.LotesDirs = splitList(*lotes)
 	for _, p := range strings.Split(*gps, ",") {
@@ -47,6 +60,23 @@ func main() {
 	}
 	if err := snapshot.Save(*out, s); err != nil {
 		log.Fatal(err)
+	}
+	if *doorQueue != "" {
+		f, err := os.Create(*doorQueue)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := snapbuild.WritePendingDoors(f, *o.PendingDoors); err != nil {
+			log.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			log.Fatal(err)
+		}
+		kinds := map[string]int{}
+		for _, d := range *o.PendingDoors {
+			kinds[d.Kind]++
+		}
+		log.Printf("%s: %d puertas de GPS sin confirmar (%v)", *doorQueue, len(*o.PendingDoors), kinds)
 	}
 	fi, _ := os.Stat(*out)
 	log.Printf("%s: versión %s, %d calles, %d áreas, %d KB", *out, s.Version, len(s.Streets), len(s.Areas), fi.Size()/1024)

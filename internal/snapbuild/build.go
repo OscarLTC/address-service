@@ -118,6 +118,12 @@ type Options struct {
 	// LotesDirs son directorios de cmd/lotesfetch (data/lotes/<ubigeo>): los números
 	// de puerta de una capa de lotes entran como anclas, sin reemplazar a ninguna.
 	LotesDirs []string
+	// DoorDecisions son las decisiones de operadores sobre puertas de GPS, por
+	// DoorKey. Si es nil y hay DSN, se leen de la base (cola de puertas).
+	DoorDecisions map[string][]DoorDecision
+	// PendingDoors, si no es nil, recibe las puertas de GPS que quedan sin confirmar
+	// con GPSCoherence: es la cola de puertas del admin.
+	PendingDoors *[]PendingDoor
 }
 
 // Build construye el snapshot en memoria.
@@ -221,11 +227,24 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 		if o.GPSIgnoreSplit {
 			gpsSplit = ""
 		}
+		b.decisions = o.DoorDecisions
+		if b.decisions == nil && *dsn != "" {
+			if b.decisions, err = LoadDoorDecisions(*dsn); err != nil {
+				return nil, fmt.Errorf("cola de puertas: %w", err)
+			}
+			log.Printf("cola de puertas: %d puertas con decisión de operador", len(b.decisions))
+		}
+		if o.PendingDoors != nil {
+			b.pending = map[string]PendingDoor{}
+		}
 		v, st, err := b.loadGPS(o.GPSPaths, gpsSplit, o.GPSExclude, o.GPSPlataAnchors, o.GPSCoherence)
 		if err != nil {
 			return nil, fmt.Errorf("gps de entrega: %w", err)
 		}
 		verified = append(verified, v...)
+		if o.PendingDoors != nil {
+			*o.PendingDoors = b.pendingDoors()
+		}
 		gpsMeta = fmt.Sprintf("%d direcciones oro fuera de %s de %s", len(v), *excludeSplit, strings.Join(o.GPSPaths, ","))
 		log.Printf("gps de entrega: %d direcciones verificadas (%v)", len(v), st)
 	}
@@ -314,6 +333,11 @@ type builder struct {
 	ids       map[int]bool
 
 	ways, noDistrict, skipped, aliases int
+
+	// Cola de puertas de GPS (doors.go).
+	decisions    map[string][]DoorDecision
+	pending      map[string]PendingDoor
+	pendingOrder []string
 }
 
 // group reúne los tramos de OSM con el mismo nombre en un distrito.
@@ -1162,6 +1186,7 @@ type unconfirmed struct {
 	candidate bool    // descartada por internal/truth (si no, es plata)
 	repeated  bool    // candidata con entregas que coinciden en días distintos
 	similar   bool    // su calle se encontró por nombre parecido, no igual
+	verdict   int     // decisión de un operador: 1 confirmada, -1 rechazada, 0 ninguna
 }
 
 // Reglas de coherencia de un ancla de GPS sin confirmar. Medidas contra las puertas
@@ -1187,54 +1212,79 @@ const (
 //   - las demás candidatas no entran.
 //
 // Sin coherence solo entran las plata, como antes.
+//
+// La decisión de un operador en la cola de puertas manda sobre estas reglas: la
+// puerta que confirmó entra como ancla confirmada y sirve de apoyo a las demás; la
+// que rechazó no entra. Con coherence, las que quedan sin confirmar y cuyo número
+// nadie más ubica se anotan para la cola (addPending).
 func (b *builder) addUnconfirmed(waiting []*unconfirmed, coherence bool, st map[string]int) {
 	name := func(s *snapshot.Street) string { return streetKey(s.Ubigeo, s.Type, s.Key) }
-	// Apoyo: las anclas que ya tiene la calle (todas sus componentes) y las plata
-	// cuya calle se encontró con el nombre igual.
+	for _, u := range waiting {
+		u.verdict = b.verdict(u)
+	}
+	// Primero las confirmadas por un operador: su punto gana el número.
+	sort.SliceStable(waiting, func(i, j int) bool { return waiting[i].verdict > waiting[j].verdict })
+	// Apoyo: las anclas que ya tiene la calle (todas sus componentes), las plata
+	// cuya calle se encontró con el nombre igual y lo que confirmó un operador.
 	support := map[string][]snapshot.Anchor{}
 	if coherence {
 		for _, s := range b.streets {
 			support[name(s)] = append(support[name(s)], s.Anchors...)
 		}
 		for _, u := range waiting {
-			if !u.candidate && !u.similar && u.distance <= doorDistance {
+			if (u.verdict > 0 || u.verdict == 0 && !u.candidate && !u.similar) && u.distance <= doorDistance {
 				support[name(u.street)] = append(support[name(u.street)], snapshot.Anchor{Number: u.number, Point: u.point})
 			}
 		}
 	}
 	for _, u := range waiting {
 		s := u.street
+		if u.verdict < 0 {
+			st["rechazada_por_operador"]++
+			continue
+		}
 		ref := "gpsp:" + u.id
+		if u.verdict > 0 {
+			ref = "gpsc:" + u.id
+		}
+		located := taken(s, u.number)
 		if coherence {
 			if u.distance > doorDistance {
 				st["sin_confirmar_lejos_de_su_calle"]++
 				continue
 			}
-			ok := u.repeated || coherent(support[name(s)], u.number, u.point)
+			ok := u.verdict > 0 || u.repeated || coherent(support[name(s)], u.number, u.point)
 			if u.candidate && !ok {
 				st["candidata_sin_confirmar"]++
+				if !located {
+					b.addPending(u, "candidata")
+				}
 				continue
 			}
 			if u.similar && !ok {
 				// Con la calle hallada por nombre parecido, la plata sin confirmar
 				// acierta el 87 % (106) contra el 96 % con el nombre igual.
 				st["nombre_parecido_sin_confirmar"]++
+				if !located {
+					b.addPending(u, "nombre_parecido")
+				}
 				continue
 			}
 			if ok {
 				ref = "gpsc:" + u.id
 			}
 		}
-		taken := false
-		for _, a := range s.Anchors {
-			taken = taken || a.Number == u.number
-		}
-		if taken {
+		if located {
 			st["plata_numero_ya_ubicado"]++
 			continue
 		}
 		s.Anchors = append(s.Anchors, snapshot.Anchor{Number: u.number, Point: u.point, Ref: ref})
+		if coherence && strings.HasPrefix(ref, "gpsp:") {
+			b.addPending(u, "plata")
+		}
 		switch {
+		case u.verdict > 0:
+			st["confirmada_por_operador_como_ancla"]++
 		case strings.HasPrefix(ref, "gpsc:") && u.candidate:
 			st["candidata_confirmada_como_ancla"]++
 		case strings.HasPrefix(ref, "gpsc:"):

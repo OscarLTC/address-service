@@ -301,6 +301,16 @@ Contra las puertas oficiales, con la calle hallada por nombre parecido: oro 100 
 - Al tener anclas calles que no tenían, 7 direcciones que iban a revisión pasan con una interpolación ancha y fallan, y otras 7 dejan de fallar.
 - Lo que sigue sin encontrarse, según la lista de `gpsdoors -sin-calle`, son 3,847 nombres con 5,533 entregas; 3,604 de esos nombres tienen una o dos entregas. Solo 58 tienen tres o más entregas sobre una misma calle, y varios son centros comerciales o calles renombradas: es una lista para revisar en el editor, no para cargar sola.
 
+### Cola de puertas de GPS (2026-12-30)
+
+Las puertas de GPS que la numeración de su calle no confirma pasan a una cola del admin (**Puertas de GPS**, migración 0008). El operador ve el punto sobre la calle con los números vecinos, abre Street View y responde con una tecla: sí, no o no se ve.
+
+- `snapshotbuild -gps-coherencia -cola-puertas` escribe la cola. Con la verdad v4, el catastro de Miraflores y la partición test fuera: 7,928 puertas en 4,654 calles; 3,285 plata sin vecinos que la confirmen, 2,876 descartadas por las reglas de la verdad y 1,767 plata con la calle hallada por nombre parecido. Santiago de Surco tiene 1,048, San Borja 502 y La Molina 458.
+- La decisión no crea un ancla: confirma o descarta la fila de GPS de esa puerta, si su punto está a 30 m o menos del que vio el operador. La fila sigue fuera en su partición o en su pliegue, así que la medición no ve su propia respuesta.
+- Una puerta confirmada entra como `GPS_ENTREGA_CONFIRMADO` y sirve de apoyo para confirmar a sus vecinas; una rechazada no entra ni como plata.
+- La cola está cargada en la base local. Ningún operador ha decidido nada todavía: falta medir cuánto tarda cada puerta y qué fracción se confirma antes de estimar el esfuerzo.
+- El snapshot publicado no cambia mientras no haya decisiones.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

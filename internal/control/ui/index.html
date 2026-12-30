@@ -13,7 +13,7 @@
   [hidden] { display:none !important; }
   body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); height:100vh; display:grid; grid-template-columns: 360px 1fr; }
   aside { border-right:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
-  header { padding:12px 14px; border-bottom:1px solid var(--line); display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  header { padding:12px 14px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
   header h1 { font-size:15px; margin:0; }
   #queue { overflow:auto; flex:1; }
   .item { padding:10px 14px; border-bottom:1px solid var(--line); cursor:pointer; }
@@ -45,7 +45,21 @@
     <span id="who" class="muted"></span>
     <a href="acierto.html" title="Acierto por distrito contra el GPS de entrega">Acierto</a>
     <button id="mode" title="Numerar cuadras, poner números de puerta y trazar calles sobre el mapa">Editor de calles</button>
+    <button id="doorsMode" title="Confirmar o rechazar las puertas que marcó el GPS de entrega">Puertas de GPS</button>
   </header>
+  <div id="doorsPanel" hidden>
+    <div class="row" style="padding:8px 14px">
+      <select id="doorDistrict" title="Distrito" style="flex:1;min-width:120px"><option value="">Todos los distritos</option></select>
+      <select id="doorStatus">
+        <option value="open">Pendientes</option>
+        <option value="confirmed">Confirmadas</option>
+        <option value="rejected">Rechazadas</option>
+        <option value="unsure">No se ve</option>
+      </select>
+      <label class="muted" title="Archivo de snapshotbuild -cola-puertas. Reemplaza las puertas pendientes de los distritos que trae.">Cargar cola <input id="doorCsv" type="file" accept=".csv,text/csv" style="max-width:150px"></label>
+    </div>
+    <div id="doorList" style="overflow:auto;max-height:calc(100vh - 170px)"></div>
+  </div>
   <div id="editorPanel" hidden>
     <div class="row" style="padding:8px 14px">
       <input id="edUbigeo" value="150122" size="7" title="Ubigeo del distrito (150122 es Miraflores)">
@@ -272,14 +286,16 @@ map.on('load', () => {
 
 function setMode(m) {
   mode = m;
-  $('#reviewPanel').hidden = m !== 'review'; $('#queue').hidden = m !== 'review'; $('#editorPanel').hidden = m !== 'editor';
-  $('#mode').textContent = m === 'review' ? 'Editor de calles' : 'Cola de revisión';
-  $('#title').textContent = m === 'review' ? 'Cola de revisión' : 'Editor de calles';
+  $('#reviewPanel').hidden = m !== 'review'; $('#queue').hidden = m !== 'review'; $('#editorPanel').hidden = m !== 'editor'; $('#doorsPanel').hidden = m !== 'doors';
+  $('#mode').textContent = m === 'editor' ? 'Cola de revisión' : 'Editor de calles';
+  $('#doorsMode').textContent = m === 'doors' ? 'Cola de revisión' : 'Puertas de GPS';
+  $('#title').textContent = { review: 'Cola de revisión', editor: 'Editor de calles', doors: 'Puertas de GPS' }[m];
+  door = null; if (doorMarker) { doorMarker.remove(); doorMarker = null; }
   current = null; pin = null; if (marker) { marker.remove(); marker = null; }
   for (const s of ['district', 'streets', 'suggested', 'reference', 'ed-drawn', 'ed-blocks', 'ed-anchors', 'ed-draw', 'ed-district', 'ed-district-anchors']) if (map.getSource(s)) map.getSource(s).setData(empty);
   clearLabels(); edStreet = null; drawPts = [];
-  $('#detail').replaceChildren(el('p', { class: 'muted' }, m === 'review' ? 'Elige un ticket de la cola.' : 'Busca una calle y elígela. Las que no tienen números de puerta salen primero.'));
-  if (m === 'review') loadQueue(); else loadOverview(true);
+  $('#detail').replaceChildren(el('p', { class: 'muted' }, { review: 'Elige un ticket de la cola.', editor: 'Busca una calle y elígela. Las que no tienen números de puerta salen primero.', doors: 'Elige una puerta de la lista.' }[m]));
+  if (m === 'review') loadQueue(); else if (m === 'editor') loadOverview(true); else loadDoors(true);
 }
 
 function clearLabels() { for (const l of edLabels) l.remove(); edLabels = []; }
@@ -439,7 +455,107 @@ function streetAt(e) {
   return hits.length ? hits[0].properties.street_id : null;
 }
 
-$('#mode').onclick = () => setMode(mode === 'review' ? 'editor' : 'review');
+// ---- Puertas de GPS: confirmar o rechazar, con un clic, las puertas que marcó el
+// GPS de entrega y que la numeración de su calle no confirma ----
+let doors = [], door = null, doorMarker = null;
+const DOOR_KIND = { plata: 'entrega válida, sin vecinos que la confirmen', candidata: 'entrega dudosa (lejos de la llegada o marcada en lote)', nombre_parecido: 'la calle se halló por nombre parecido' };
+const DOOR_STATUS = { open: 'pendiente', confirmed: 'confirmada', rejected: 'rechazada', unsure: 'no se ve' };
+
+async function loadDoors(openFirst) {
+  const { ok, body } = await api(`/admin/api/doors?status=${$('#doorStatus').value}&ubigeo=${encodeURIComponent($('#doorDistrict').value)}`);
+  const list = $('#doorList'); list.replaceChildren();
+  if (!ok) { list.append(el('p', { class: 'warn', style: 'padding:14px' }, body.error || 'Error')); return; }
+  const sel = $('#doorDistrict'), chosen = sel.value;
+  sel.replaceChildren(el('option', { value: '' }, `Todos los distritos (${body.districts.reduce((n, d) => n + d.open, 0)} pendientes)`),
+    ...body.districts.map(d => el('option', { value: d.ubigeo }, `${d.district || d.ubigeo} (${d.open})`)));
+  sel.value = chosen;
+  doors = body.doors;
+  renderDoorList();
+  if (openFirst && doors.length && $('#doorStatus').value === 'open') openDoor(doors[0]);
+}
+
+function renderDoorList() {
+  const list = $('#doorList'); list.replaceChildren();
+  if (doors.length === 0) { list.append(el('p', { class: 'muted', style: 'padding:14px' }, 'No hay puertas en esta lista.')); return; }
+  for (const d of doors) {
+    list.append(el('div', { class: 'item' + (door && door.id === d.id ? ' sel' : ''), onclick: () => openDoor(d) },
+      el('div', { class: 'addr' }, `${d.street} ${d.number}`),
+      el('div', { class: 'meta' }, d.street_open > 1 ? el('span', { class: 'badge', title: 'Puertas pendientes de la misma calle' }, 'calle ×' + d.street_open) : '',
+        d.district || d.ubigeo, ' · ', d.kind.replace('_', ' '), d.decided_by ? ` · ${d.decided_by}` : '')));
+  }
+}
+
+// Muestra la puerta sobre su calle, con los números que ya se conocen alrededor.
+async function openDoor(d) {
+  door = d; renderDoorList(); clearLabels();
+  if (doorMarker) doorMarker.remove();
+  doorMarker = new maplibregl.Marker({ color: '#d1242f' }).setLngLat([d.lng, d.lat]).addTo(map);
+  map.jumpTo({ center: [d.lng, d.lat], zoom: 18 });
+  renderDoor();
+  const { ok, body } = await api('/admin/api/streets/' + d.street_id);
+  if (!door || door.id !== d.id) return;
+  if (!ok) { map.getSource('ed-blocks').setData(empty); map.getSource('ed-anchors').setData(empty); return renderDoor(el('div', { class: 'warn' }, body.error || 'No se pudo leer la calle')); }
+  map.getSource('ed-blocks').setData({ type: 'FeatureCollection', features: body.lines.map(l => ({ type: 'Feature', properties: { color: '#1f6feb' }, geometry: { type: 'LineString', coordinates: l } })) });
+  // Solo los números de alrededor: son los que dicen si el punto está en su sitio.
+  const near = body.anchor_points.filter(a => a.number !== d.number && Math.hypot((a.location.lng - d.lng) * 108800, (a.location.lat - d.lat) * 110600) <= 300);
+  map.getSource('ed-anchors').setData({ type: 'FeatureCollection', features: near.map(a => ({ type: 'Feature', properties: { color: '#57606a' }, geometry: { type: 'Point', coordinates: [a.location.lng, a.location.lat] } })) });
+  for (const a of near.slice(0, 150)) label(a.location.lng, a.location.lat, String(a.number), '#57606a');
+  label(d.lng, d.lat, '¿' + d.number + '?', '#d1242f');
+  renderDoor(null, near.length);
+}
+
+function renderDoor(msg, neighbors) {
+  const d = door; if (!d) return;
+  const act = (action, text, key, cls) => el('button', { class: cls, title: 'Tecla ' + key, onclick: () => decideDoor(action) }, `${text} (${key})`);
+  $('#detail').replaceChildren(
+    el('h2', {}, `${d.street} ${d.number}`),
+    el('div', { class: 'muted' }, `${d.district || d.ubigeo} · ${DOOR_KIND[d.kind] || d.kind} · a ${Math.round(d.dist_street)} m del eje de la calle`,
+      neighbors === 0 ? ' · la calle no tiene otros números cerca' : ''),
+    el('div', { class: 'row' }, 'El punto rojo es donde se marcó la entrega. Mira la fachada y decide si el ', el('b', {}, String(d.number)), ' está ahí (a una o dos puertas vale). ',
+      el('a', { href: streetView(d), target: 'addrsvc-streetview', rel: 'noopener' }, 'Ver la calle (V)')),
+    d.status === 'open'
+      ? el('div', { class: 'row' }, act('confirm', 'Sí, es aquí', 'S', 'primary'), act('reject', 'No es aquí', 'N'), act('unsure', 'No se ve', 'X'))
+      : el('div', { class: 'row' }, `Estado: ${DOOR_STATUS[d.status]}${d.decided_by ? ', por ' + d.decided_by : ''}. `, el('button', { onclick: () => decideDoor('reopen') }, 'Volver a la cola')),
+    msg || '');
+}
+
+async function decideDoor(action) {
+  const d = door; if (!d) return;
+  const { ok, body } = await api(`/admin/api/doors/${d.id}/decide`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+  if (!ok) return renderDoor(el('div', { class: 'warn' }, body.error || 'Error'));
+  // Sigue la siguiente de la lista: suele ser de la misma calle.
+  const i = doors.findIndex(x => x.id === d.id);
+  doors.splice(i, 1);
+  for (const x of doors) if (x.street_id === d.street_id && x.street_open > 0) x.street_open--;
+  const next = doors[Math.min(i, doors.length - 1)];
+  if (next) return openDoor(next);
+  door = null; doorMarker.remove(); doorMarker = null; clearLabels();
+  $('#detail').replaceChildren(el('p', { class: 'muted' }, 'Guardado. Cargando más puertas…'));
+  await loadDoors(true);
+  if (!door) $('#detail').replaceChildren(el('p', { class: 'muted' }, 'Guardado. No quedan puertas en esta lista.'));
+}
+
+document.addEventListener('keydown', (e) => {
+  if (mode !== 'doors' || !door || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'v') return window.open(streetView(door), 'addrsvc-streetview');
+  const action = door.status === 'open' && { s: 'confirm', n: 'reject', x: 'unsure' }[k];
+  if (action) { e.preventDefault(); decideDoor(action); }
+});
+
+$('#doorsMode').onclick = () => setMode(mode === 'doors' ? 'review' : 'doors');
+$('#doorDistrict').onchange = () => loadDoors(true);
+$('#doorStatus').onchange = () => { door = null; if (doorMarker) { doorMarker.remove(); doorMarker = null; } clearLabels(); loadDoors(true); };
+$('#doorCsv').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const { ok, body } = await api('/admin/api/doors/import', { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: await f.text() });
+  e.target.value = '';
+  alert(ok ? `Cola cargada: ${body.nuevas || 0} puertas nuevas, ${body.ya_en_cola || 0} que ya estaban, ${body.ya_decididas || 0} ya decididas, ${body.retiradas || 0} retiradas` +
+    (body.calle_fuera_del_snapshot ? `, ${body.calle_fuera_del_snapshot} omitidas porque su calle no está en el snapshot del admin` : '') + '.' : (body.error || 'Error'));
+  loadDoors(true);
+};
+
+$('#mode').onclick = () => setMode(mode === 'editor' ? 'review' : 'editor');
 $('#edUbigeo').onchange = () => { edStreet = null; clearLabels(); map.getSource('ed-blocks').setData(empty); map.getSource('ed-anchors').setData(empty); loadOverview(true); };
 $('#edSearch').onclick = searchStreets;
 $('#edQuery').onkeydown = (e) => { if (e.key === 'Enter') searchStreets(); };
