@@ -432,3 +432,26 @@ El primero es de código; los demás no dependen del código.
 - Al abrir otros distritos, AUTO_ACCEPT no se sostiene igual que en Miraflores (falla en el 8 % fuera de él). Cada distrito nuevo necesita su propia medición antes de activarse.
 - En la periferia, OSM tiene pocas calles y pocas anclas. Ahí habrá más revisión hasta que el admin complete los datos.
 - El admin enlaza a Google Maps y Street View para mirar; sus términos no permiten copiar coordenadas. La guía de operadores lo prohíbe, pero no hay control técnico.
+
+### Alias por GPS y número de puerta (2026-12-30)
+
+`cmd/gpsalias` busca otros nombres de calle en el GPS de entrega: toma las direcciones oro y plata cuya calle el resolver no encuentra y mira sobre qué calle del snapshot cayó la entrega (a 25 m o menos, y sin otra calle a 40 m).
+
+La reserva de alias casi no existe. De 20,524 direcciones con calle, 1,780 no la encontraban (8.7 %), en 1,636 nombres distintos: casi ningún nombre se repite. Solo 2 nombres tienen dos direcciones sobre una calle de nombre parecido, y 7 más sobre una de otro nombre, que son sobre todo esquinas y calles vecinas. No hay nada que cargar en bloque; la lista (`-out`, privada) sirve para revisar en el editor.
+
+Lo que sí salió de esa lista es un defecto del normalizador: en un tercio de esas direcciones el número de puerta quedaba dentro del nombre de la calle.
+
+- Con más números después de la puerta ("… 155, frente al gimnasio 21"), se tomaba el último como puerta. Ahora la puerta es el primer número de dos cifras o más que sigue a un nombre sin dígitos; no cambia "Calle 5 245", "28 de Julio 500" ni un número tras "km", "cuadra", "block" o "paradero".
+- Nombre y puerta pegados ("Olmos280") se separan cuando la palabra tiene cinco letras o más.
+- Una letra con tilde que el sistema de origen perdió ya no parte la palabra en dos.
+
+| Medición | Antes | Después |
+|---|---:|---:|
+| Direcciones oro y plata sin encontrar la calle | 1,822 | 1,638 |
+| Validación cruzada, bien sin revisión (2,019 filas oro) | 66.2 % | 68.1 % |
+| Miraflores, bien sin revisión (612) | 93.6 % | 94.8 % |
+| Acierto de AUTO_ACCEPT | 98.3 % (759) | 98.1 % (797) |
+| Set de oro (`make eval`) | 98.8 % dev, 99.2 % test | igual |
+
+Las 15 aceptaciones automáticas equivocadas que quedan están bien leídas (calle y número correctos): el error es del punto, no del texto. De las 1,638 que siguen sin calle, la mayoría son calles que el mapa no tiene, direcciones de manzana y lote con una vía de referencia, o texto pegado sin espacios.
+

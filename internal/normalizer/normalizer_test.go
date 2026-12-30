@@ -203,3 +203,29 @@ func TestTextAfterTheDoorNumber(t *testing.T) {
 		}
 	}
 }
+
+// La puerta es el primer número que sigue al nombre cuando después vienen más
+// números entre palabras de referencia. Direcciones inventadas.
+func TestFirstNumberIsTheDoor(t *testing.T) {
+	n := newNormalizer(t)
+	cases := []struct{ address, street, number, interior string }{
+		{"Av. Los Olmos 155 frente gimnasio 21", "LOS OLMOS", "155", ""},
+		{"Ramiro Quispe 256 edificio azul 201", "RAMIRO QUISPE", "256", ""},
+		{"Calle Los Olmos 582 301 a 5 cuadras del parque", "LOS OLMOS", "582", "301"},
+		{"Jiron Los Olmos 321 321 porton 304", "LOS OLMOS", "321", ""},
+		{"Calle Los Olmos280 puerta 3", "LOS OLMOS", "280", ""},
+		{"Jr. Ramiro Garc\uFFFDa 671", "RAMIRO GARCA", "671", ""},
+		// Lo que no debe cambiar.
+		{"Calle 5 245", "5", "245", ""},
+		{"Av. 28 de Julio 500", "28 DE JULIO", "500", ""},
+		{"Los Laureles 610 204", "LOS LAURELES", "610", "204"},
+		{"Av. Los Olmos 450", "LOS OLMOS", "450", ""},
+	}
+	for _, c := range cases {
+		r := n.Normalize(normalizer.Request{Address: c.address, District: "Lince"})
+		got := r.Components
+		if got.StreetName != c.street || got.Number != c.number || got.Interior != c.interior {
+			t.Errorf("%q: calle %q, número %q, interior %q; se esperaba %q, %q, %q", c.address, got.StreetName, got.Number, got.Interior, c.street, c.number, c.interior)
+		}
+	}
+}

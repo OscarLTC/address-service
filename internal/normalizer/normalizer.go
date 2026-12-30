@@ -126,6 +126,8 @@ var (
 	reGlueMz   = regexp.MustCompile(`^MZ([A-Z]\d?|\d+)$`)
 	reGlue     = regexp.MustCompile(`^(LT|LOTE|INT|DPTO|DPT|DP|OF|PISO|CALLE|CL|CLL|AV|JR|PSJE|PJE)(\d+[A-Z]?)$`)
 	reNumber   = regexp.MustCompile(`^\d+[A-Z]?$`)
+	reWordNum  = regexp.MustCompile(`^([A-ZÑ]{5,})(\d{2,5}[A-Z]?)$`) // "ROMERO280": nombre y puerta pegados
+	reLostChar = regexp.MustCompile(`(\pL)\x{FFFD}(\pL)`)
 	reOrdinal  = regexp.MustCompile(`^(\d+)(RA|ERA|ER|DA|DO|TA|TO|MA|VA|NA|AVO)$`)
 )
 
@@ -391,7 +393,9 @@ const sepMark = "QSEPQ"
 // sepBefore[i] indica si en el texto original había una coma o un guion separador
 // justo antes de tokens[i]; tiene un elemento más para el final del texto.
 func (n *Normalizer) tokenize(raw string, flags *flagSet) (tokens []string, sepBefore []bool, refs []string) {
-	s := txt.Fold(txt.FixMojibake(raw), true)
+	// Una letra con tilde que el sistema de origen perdió ("Garc\uFFFDa") no parte la
+	// palabra: queda "GARCA", a una letra del nombre.
+	s := txt.Fold(reLostChar.ReplaceAllString(txt.FixMojibake(raw), "$1$2"), true)
 	if n.lex.noisePrefix != nil && n.lex.noisePrefix.MatchString(s) {
 		s = n.lex.noisePrefix.ReplaceAllString(s, " ")
 		flags.add("NOISE_PREFIX_REMOVED")
@@ -447,6 +451,9 @@ func (n *Normalizer) tokenize(raw string, flags *flagSet) (tokens []string, sepB
 			add("MZ", m[1])
 		case reGlue.MatchString(t):
 			m := reGlue.FindStringSubmatch(t)
+			add(m[1], m[2])
+		case reWordNum.MatchString(t) && !n.isStructural(t[:len(t)-len(reWordNum.FindStringSubmatch(t)[2])]):
+			m := reWordNum.FindStringSubmatch(t)
 			add(m[1], m[2])
 		default:
 			add(t)
@@ -943,7 +950,22 @@ func (n *Normalizer) splitStreet(street []string, res *Result, flags *flagSet) {
 				break
 			}
 		}
-		if last > 1 && street[last-1] == street[last] && !anyDigit(street[:last-1]) {
+		if first := firstDoor(street, last); first > 0 {
+			// "Sucre 155 Magdalena del Mar gimnasio 21": la puerta es el primer
+			// número que sigue al nombre; lo demás es referencia.
+			c.Number = street[first]
+			name, trailing = street[:first], street[first+1:]
+			switch {
+			case trailing[0] == c.Number:
+				flags.add("REPEATED_NUMBER")
+				trailing = trailing[1:]
+			case reNumber.MatchString(trailing[0]):
+				// "Castilla 582 301 a 5 cuadras": puerta e interior, y luego referencia.
+				c.Interior = trailing[0]
+				flags.add("INTERIOR_FROM_BARE_NUMBER")
+				trailing = trailing[1:]
+			}
+		} else if last > 1 && street[last-1] == street[last] && !anyDigit(street[:last-1]) {
 			c.Number = street[last]
 			flags.add("REPEATED_NUMBER")
 			name, trailing = street[:last-1], street[last+1:]
@@ -980,6 +1002,32 @@ func (n *Normalizer) splitStreet(street []string, res *Result, flags *flagSet) {
 	if c.StreetType != "" && c.StreetName == "" {
 		flags.add("NO_STREET_NAME")
 	}
+}
+
+// notDoor son las palabras tras las que un número no es la puerta.
+var notDoor = map[string]bool{"KM": true, "KILOMETRO": true, "CUADRA": true, "CDRA": true, "CD": true, "CDR": true,
+	"BLOCK": true, "BLOQUE": true, "BLK": true, "ZONA": true, "SECTOR": true, "ETAPA": true, "GRUPO": true,
+	"PARADERO": true, "PISO": true, "LOTE": true, "LT": true, "MZ": true, "Y": true, "CON": true, "DE": true}
+
+// firstDoor devuelve la posición del número de puerta cuando el texto de la vía trae
+// más números después, separados de él por palabras ("Sucre 155 Magdalena del Mar
+// gimnasio 21"), o -1. La puerta es el primer número de dos cifras o más que sigue a
+// un nombre sin dígitos; "Calle 5 245", "28 de Julio 500" y "Km 9" no cambian.
+func firstDoor(street []string, last int) int {
+	for i := 1; i < last-1; i++ {
+		if i+2 >= last && reNumber.MatchString(street[i+1]) {
+			return -1 // "Laureles 610 204": dos números al final, lo resuelve quien llama
+		}
+		t := street[i]
+		if !reNumber.MatchString(t) {
+			continue
+		}
+		if len(t) < 2 || anyDigit(street[:i]) || notDoor[street[i-1]] || street[i+1] == "DE" {
+			return -1
+		}
+		return i
+	}
+	return -1
 }
 
 func anyDigit(tokens []string) bool {
