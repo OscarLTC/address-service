@@ -99,12 +99,17 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	skipped := 0
+	skipped, missing := 0, map[string]int{}
 	for _, l := range lots {
 		lot := Lot{Settlement: str(l.Attributes["ID_PUEBLO"]), Block: str(l.Attributes["NRO_MZNA"]), Lot: str(l.Attributes["NRO_LOTE"])}
 		// Sin pueblo, manzana o lote no sirve para ubicar una dirección.
 		if lot.Settlement == "" || lot.Block == "" || lot.Lot == "" || len(l.Geometry.Rings) == 0 || len(l.Geometry.Rings[0]) == 0 {
 			skipped++
+			for field, v := range map[string]string{"pueblo": lot.Settlement, "manzana": lot.Block, "lote": lot.Lot} {
+				if v == "" {
+					missing["sin_"+field]++
+				}
+			}
 			continue
 		}
 		for _, p := range l.Geometry.Rings[0] {
@@ -128,8 +133,8 @@ func main() {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("%s: %d pueblos, %d lotes con pueblo, manzana y lote (%d sin alguno de los tres), %d KB",
-		path, len(f.Settlements), len(f.Lots), skipped, len(data)/1024)
+	log.Printf("%s: %d pueblos, %d lotes con pueblo, manzana y lote (%d sin alguno de los tres: %v), %d KB",
+		path, len(f.Settlements), len(f.Lots), skipped, missing, len(data)/1024)
 }
 
 // fetch baja todos los objetos de una capa en un distrito, en lotes por id.

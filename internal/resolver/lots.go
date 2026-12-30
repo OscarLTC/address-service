@@ -15,10 +15,10 @@ import (
 // mismo par de manzana y lote existe en muchos pueblos de un distrito: lo que ubica
 // la dirección es saber de qué pueblo habla el texto.
 //
-// Medido contra el GPS de entrega oro y plata (docs/estado.md, 2026-12-30): por
-// sector y grupo en Villa El Salvador, 88 % a 50 m o menos (102); por el nombre del
-// pueblo en San Juan de Lurigancho, 89 % (104). Por un par único en el distrito,
-// sin pueblo, 67 %: no se usa.
+// Medido contra el GPS de entrega oro y plata en trece distritos (cmd/lotseval,
+// docs/estado.md, 2026-12-30): por sector y grupo, 88 % a 50 m o menos (102); por el
+// nombre del pueblo, 80 % (308). Por un par único en el distrito, sin pueblo, 67 %:
+// no se usa.
 
 const (
 	// lotSpread es la mayor distancia entre los lotes que cumplen con el texto para
@@ -82,8 +82,12 @@ func (r *Resolver) locateLot(ubigeo string, c normalizer.Components) (geo.Point,
 	if len(cands) == 0 {
 		return geo.Point{}, nil, "", false
 	}
-	// Sin el tipo de vía: "CALLE" está a una letra de "VALLE".
-	text := lots.Words(c.Urbanization + lots.Break + c.StreetName)
+	// El nombre de la vía solo cuenta si no trae tipo: sin "calle" ni "avenida" suele
+	// ser el pueblo, mal separado; con tipo, "Calle Los Pinos" no es el pueblo Los Pinos.
+	text := lots.Words(c.Urbanization)
+	if c.StreetType == "" {
+		text = lots.Words(c.Urbanization + lots.Break + c.StreetName)
+	}
 	quals := lots.Quals(text)
 	settlement := func(l *snapshot.Lot) *snapshot.Settlement { return &r.snap.Settlements[l.Settlement] }
 

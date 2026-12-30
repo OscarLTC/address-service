@@ -183,11 +183,28 @@ func Has(word string, text []string) bool {
 	return false
 }
 
+// same dice si dos palabras son la misma con un error de escritura: un plural o un
+// recorte de hasta dos letras, o una letra de diferencia en palabras de seis o más.
+// Más tolerancia junta nombres distintos: "GRAMA" y "GRAMADAL", "MARIA" y "MARINA",
+// "LOMAS" y "COMAS".
 func same(word, t string) bool {
-	if t == word || len(t) >= 5 && strings.HasPrefix(word, t) || len(word) >= 5 && strings.HasPrefix(t, word) {
+	if t == word {
 		return true
 	}
-	return len(t) >= 5 && len(word) >= 5 && txt.EditDistance(word, t) <= 1
+	short, long := word, t
+	if len(short) > len(long) {
+		short, long = long, short
+	}
+	if len(short) >= 5 && len(long)-len(short) <= 2 && strings.HasPrefix(long, short) {
+		return true
+	}
+	return len(short) >= 6 && txt.EditDistance(word, t) <= 1
+}
+
+// cut dice si t es la palabra recortada al final de un campo ("SEÑOR DE LOS MILAG").
+func cut(word string, text []string, i int) bool {
+	t := text[i]
+	return len(t) >= 5 && strings.HasPrefix(word, t) && (i == len(text)-1 || text[i+1] == Break)
 }
 
 // Phrase dice si el nombre principal de un pueblo está escrito en el texto como un
@@ -196,7 +213,7 @@ func same(word, t string) bool {
 // en orden, con solo artículos y preposiciones en medio.
 func Phrase(main, text []string) bool {
 	for i, t := range text {
-		if !same(main[0], t) {
+		if !same(main[0], t) && !(len(main) == 1 && cut(main[0], text, i)) {
 			continue
 		}
 		j := i - 1
@@ -211,7 +228,7 @@ func Phrase(main, text []string) bool {
 			for k < len(text) && link[text[k]] {
 				k++
 			}
-			if k >= len(text) || !same(w, text[k]) {
+			if k >= len(text) || !same(w, text[k]) && !cut(w, text, k) {
 				ok = false
 				break
 			}

@@ -284,7 +284,7 @@ func (r *Resolver) resolve(req normalizer.Request, n normalizer.Result) (res Res
 
 	// Manzana y lote, sin número de puerta: si una capa de lotes tiene ese lote en
 	// el pueblo que nombra el texto, su centro ubica la dirección mejor que la calle
-	// o el centro de la urbanización. Va con marca: acierta el 88 % a 50 m.
+	// o el centro de la urbanización. Va con marca: acierta el 82 % a 50 m.
 	if c.Number == "" {
 		if p, s, how, ok := r.locateLot(n.Location.Ubigeo, c); ok {
 			res.Location, res.PrecisionLevel, res.ResolutionType = toPoint(p), AddressPoint, "LOT_MATCH"
@@ -496,7 +496,7 @@ func locationConfidence(precision, source string, wide bool) float64 {
 		case source == "CATASTRO_MUNICIPAL" || source == "GPS_ENTREGA" || source == "GPS_ENTREGA_CONFIRMADO" || source == "OPERADOR":
 			return 0.99 // catastro 99.5 % (441), GPS 99.1 % (111), GPS confirmado 100 % (70)
 		case source == "LOTE_COFOPRI":
-			return 0.88 // por sector y grupo 88 % (102), por nombre del pueblo 89 % (104)
+			return 0.82 // 82 % a 50 m en trece distritos (410): sector y grupo 88 %, nombre del pueblo 80 %
 		case wide:
 			return 0.5 // OSM con el mismo número repetido lejos: 40 % (5)
 		default:

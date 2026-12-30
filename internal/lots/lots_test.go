@@ -80,6 +80,11 @@ func TestPhrase(t *testing.T) {
 		{"SAN JUAN CAMPOY", "ASOC LOS OLMOS" + Break + "PRIMAVERA CAMPOY SAN JUAN", false},
 		{"CRUZ MOTUPE", "GRUPO 2 CRUZ DE MOTUPE", false}, // el 2 no es una marca de pueblo
 		{"CRUZ MOTUPE", "CRUZ DE MOTUPE GRUPO 2", true},
+		{"GRAMA", "LOS GRAMADALES", false},
+		{"VILLADALIAS", "VILLA HERMOSA", false},
+		{"SANTA MARIA", "SANTA MARINA", false},
+		{"LOMAS", "COMAS", false},
+		{"ROSALES PRO", "LOS ROSAL DE PRO", true},
 	}
 	for _, c := range cases {
 		if got := Phrase(strings.Fields(c.main), Words(c.text)); got != c.want {

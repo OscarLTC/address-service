@@ -339,18 +339,33 @@ La capa pública de lotes de COFOPRI (`FORMALIZACION_PSAD56`, con manzana, lote 
 
 La respuesta sale con fuente `LOTE_COFOPRI`, precisión `ADDRESS_POINT` y decisión `ACCEPT_FLAGGED`; fuera de los distritos certificados va a revisión, como todo lo no verificado. Si el mismo lote aparece a más de 150 m en dos pueblos que cumplen, no se ubica.
 
-Contra el GPS oro y plata de las direcciones de manzana y lote:
+Contra el GPS oro y plata de las direcciones de manzana y lote sin número de puerta (`cmd/lotseval`, trece distritos descargados):
 
-| Distrito | Direcciones oro o plata | Ubicadas por lote | A 50 m o menos | A 100 m o menos |
-|---|---:|---:|---:|---:|
-| Villa El Salvador | 267 | 105 (39 %) | 88 % | 91 % |
-| San Juan de Lurigancho | 606 | 104 (17 %) | 89 % | 92 % |
+| Distrito | Direcciones | Ubicadas por lote | A 50 m o menos | A 100 m o menos | Solo oro, a 50 m |
+|---|---:|---:|---:|---:|---:|
+| Villa El Salvador | 220 | 105 (48 %) | 88 % | 91 % | 6 de 6 |
+| San Juan de Lurigancho | 546 | 104 (19 %) | 89 % | 92 % | 4 de 5 |
+| Callao (zona apagada en el servicio) | 309 | 46 (15 %) | 78 % | 83 % | 3 de 4 |
+| San Juan de Miraflores | 183 | 40 (22 %) | 62 % | 82 % | 2 de 2 |
+| Ate | 359 | 37 (10 %) | 81 % | 84 % | 3 de 3 |
+| Puente Piedra | 203 | 24 (12 %) | 71 % | 88 % | — |
+| Los Olivos | 270 | 19 (7 %) | 79 % | 84 % | 1 de 2 |
+| Chorrillos | 222 | 10 (5 %) | 90 % | 90 % | — |
+| Ventanilla (zona apagada) | 65 | 9 (14 %) | 78 % | 89 % | — |
+| Carabayllo | 84 | 8 (10 %) | 75 % | 75 % | — |
+| Santa Anita | 124 | 5 (4 %) | 80 % | 80 % | 1 de 1 |
+| Lurigancho | 125 | 2 (2 %) | 100 % | 100 % | — |
+| Comas | 16 | 1 (6 %) | 100 % | 100 % | — |
+| **Total** | 2,726 | 410 (15 %) | 82 % | 88 % | 20 de 23 |
 
-- Solo con filas oro: 6 de 6 en Villa El Salvador y 4 de 5 en San Juan de Lurigancho. Son muy pocas para decidir nada.
+Por sector y grupo: 88 % a 50 m (102, todas en Villa El Salvador). Por el nombre del pueblo: 80 % (308).
+
 - Antes, esas direcciones quedaban en el centro de la urbanización, en la calle o en el distrito, casi todas en revisión.
-- Las reglas del nombre se ajustaron mirando los errores de San Juan de Lurigancho (el 83 % del piloto pasó a 89 %): esa cifra no está validada con direcciones que las reglas no hayan visto.
-- Los errores que quedan son pueblos homónimos dentro del distrito ("Simón Bolívar", "Paraíso"), que el texto no permite distinguir.
-- En la validación cruzada (solo filas oro) el total no se mueve: 66.2 % a 66.6 % bien sin revisión, con 13 filas resueltas por lote.
+- Qué tan limpia es cada cifra: las reglas se ajustaron primero mirando los errores de San Juan de Lurigancho; con esas reglas, los nueve distritos de Lima nuevos dieron 70 % a 50 m (164 ubicadas). Mirando esos errores se apretó la tolerancia de escritura y se dejó de leer como pueblo el nombre de una vía con tipo ("Calle Los Pinos"). Callao y Ventanilla se midieron después de ese ajuste, sin mirar antes sus errores: 78 % a 50 m (55). Esa es la cifra más honesta para un distrito nuevo.
+- Fuera de Villa El Salvador se ubica poco (2 % a 22 %): la mayoría de las direcciones nombra urbanizaciones que no están en COFOPRI o no deja reconocer el pueblo.
+- Los errores que quedan (49 a más de 100 m, la mitad a más de 1 km) son sobre todo pueblos homónimos: el texto dice "Santa Rosa" y COFOPRI tiene otro Santa Rosa en el distrito. Dos reglas probadas y descartadas porque quitaban más aciertos que errores: exigir que el lote quede a 2 km o menos de la urbanización del mapa, y no cruzar "Urb." con asentamientos.
+- En la validación cruzada (solo filas oro) el total no se mueve: 66.2 % a 66.6 % bien sin revisión.
+- En COFOPRI muchos lotes vienen sin pueblo, manzana o lote (en Ate, 45 mil de 70 mil) y no se usan. No se investigó la causa: el servicio bloqueó la consulta que los contaba.
 - San Martín de Porres no se descargó: en el piloto no sirvió.
 - El snapshot publicado no incluye esta fuente. La capa no declara licencia.
 
