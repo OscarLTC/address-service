@@ -1035,8 +1035,10 @@ func (b *builder) loadVerified(dsn string) ([]snapshot.Verified, map[string]int,
 // de test nunca entra por otro archivo.
 func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]bool, plata, coherence bool) ([]snapshot.Verified, map[string]int, error) {
 	byName := map[string][]*snapshot.Street{}
+	byUbigeo := map[string][]*snapshot.Street{}
 	for _, s := range b.streets {
 		byName[s.Ubigeo+"|"+s.Key] = append(byName[s.Ubigeo+"|"+s.Key], s)
+		byUbigeo[s.Ubigeo] = append(byUbigeo[s.Ubigeo], s)
 	}
 	st := map[string]int{}
 	seen := map[string]bool{}
@@ -1102,7 +1104,25 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 			if len(cands) == 0 {
 				cands = byName[n.Location.Ubigeo+"|"+txt.Key(c.StreetName)]
 			}
+			// El texto suele acortar el nombre ("Av. Larco" por "Avenida José Larco").
+			// Vale una calle de nombre parecido solo si la entrega cae junto a ella.
+			similar := false
+			if len(cands) == 0 && coherence {
+				for _, x := range byUbigeo[n.Location.Ubigeo] {
+					if SameStreetName(txt.Key(c.StreetName), x) {
+						cands = append(cands, x)
+					}
+				}
+				similar = true
+			}
 			s, d := nearest(p, cands)
+			if s != nil && similar {
+				if d > doorDistance {
+					s = nil
+				} else {
+					st["calle_por_nombre_parecido"]++
+				}
+			}
 			if s == nil {
 				st["calle_no_encontrada"]++
 				continue
@@ -1115,7 +1135,7 @@ func (b *builder) loadGPS(paths []string, excludeSplit string, skip map[string]b
 				// Las anclas sin confirmar se deciden al final, cuando la calle ya
 				// tiene las de oro y se conocen las demás plata.
 				waiting = append(waiting, &unconfirmed{street: s, number: num, point: p, id: r.ID, distance: d,
-					candidate: isCandidate, repeated: r.VerificationMethod == "gps_entrega_repetida"})
+					candidate: isCandidate, repeated: r.VerificationMethod == "gps_entrega_repetida", similar: similar})
 				continue
 			}
 			kept := s.Anchors[:0]
@@ -1141,6 +1161,7 @@ type unconfirmed struct {
 	distance  float64 // a su calle
 	candidate bool    // descartada por internal/truth (si no, es plata)
 	repeated  bool    // candidata con entregas que coinciden en días distintos
+	similar   bool    // su calle se encontró por nombre parecido, no igual
 }
 
 // Reglas de coherencia de un ancla de GPS sin confirmar. Medidas contra las puertas
@@ -1161,20 +1182,22 @@ const (
 //   - nada entra a más de doorDistance de su calle;
 //   - una plata coherente con los números vecinos, o una candidata repetida o
 //     coherente, entra como ancla confirmada ("gpsc:");
-//   - una plata sin vecinos que la confirmen entra como plata ("gpsp:");
+//   - una plata sin vecinos que la confirmen entra como plata ("gpsp:"), salvo que
+//     su calle se haya encontrado por nombre parecido;
 //   - las demás candidatas no entran.
 //
 // Sin coherence solo entran las plata, como antes.
 func (b *builder) addUnconfirmed(waiting []*unconfirmed, coherence bool, st map[string]int) {
 	name := func(s *snapshot.Street) string { return streetKey(s.Ubigeo, s.Type, s.Key) }
-	// Apoyo: las anclas que ya tiene la calle (todas sus componentes) y las plata.
+	// Apoyo: las anclas que ya tiene la calle (todas sus componentes) y las plata
+	// cuya calle se encontró con el nombre igual.
 	support := map[string][]snapshot.Anchor{}
 	if coherence {
 		for _, s := range b.streets {
 			support[name(s)] = append(support[name(s)], s.Anchors...)
 		}
 		for _, u := range waiting {
-			if !u.candidate && u.distance <= doorDistance {
+			if !u.candidate && !u.similar && u.distance <= doorDistance {
 				support[name(u.street)] = append(support[name(u.street)], snapshot.Anchor{Number: u.number, Point: u.point})
 			}
 		}
@@ -1190,6 +1213,12 @@ func (b *builder) addUnconfirmed(waiting []*unconfirmed, coherence bool, st map[
 			ok := u.repeated || coherent(support[name(s)], u.number, u.point)
 			if u.candidate && !ok {
 				st["candidata_sin_confirmar"]++
+				continue
+			}
+			if u.similar && !ok {
+				// Con la calle hallada por nombre parecido, la plata sin confirmar
+				// acierta el 87 % (106) contra el 96 % con el nombre igual.
+				st["nombre_parecido_sin_confirmar"]++
 				continue
 			}
 			if ok {

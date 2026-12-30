@@ -34,6 +34,7 @@ import (
 	"addrsvc/internal/catalog"
 	"addrsvc/internal/geo"
 	"addrsvc/internal/normalizer"
+	"addrsvc/internal/snapbuild"
 	"addrsvc/internal/snapshot"
 	"addrsvc/internal/truth"
 	"addrsvc/internal/txt"
@@ -63,6 +64,7 @@ type door struct {
 	point           geo.Point
 	hasPoint        bool
 	goldByText      bool // alguna de sus direcciones ya es oro con la agrupación por texto
+	similar         bool // la calle se encontró por nombre parecido, no igual
 }
 
 type anchor struct {
@@ -79,8 +81,9 @@ func main() {
 	snapPath := flag.String("snapshot", "data/snapshot/diag_sin_gps.snap", "snapshot sin GPS de entrega, con catastro y capas de lotes")
 	out := flag.String("out", "data/private/puertas_gps.csv", "una fila por puerta")
 	dataDir := flag.String("data", "data", "directorio de datos")
+	unknownOut := flag.String("sin-calle", "", "si se indica, escribe los nombres de calle que no están en el snapshot y la calle sobre la que caen sus entregas (dentro de data/private/)")
 	flag.Parse()
-	if !private(*in) || !private(*out) {
+	if !private(*in) || !private(*out) || *unknownOut != "" && !private(*unknownOut) {
 		log.Fatal("la entrada y la salida deben estar dentro de data/private/")
 	}
 	cat, err := catalog.Load(filepath.Join(*dataDir, "catalog", "ubigeos.json"))
@@ -125,6 +128,12 @@ func main() {
 		}
 	}
 
+	byUbigeo := map[string][]*snapshot.Street{}
+	for i := range snap.Streets {
+		byUbigeo[snap.Streets[i].Ubigeo] = append(byUbigeo[snap.Streets[i].Ubigeo], &snap.Streets[i])
+	}
+	unknown := map[string]*unknownStreet{}
+
 	ds, err := read(*in)
 	if err != nil {
 		log.Fatal(err)
@@ -151,9 +160,42 @@ func main() {
 		if len(cands) == 0 {
 			cands = byName[u+"|"+txt.Key(c.StreetName)]
 		}
+		// Nombre acortado o con otra grafía: vale si la entrega cae junto a la calle,
+		// igual que en snapbuild.
+		similar := false
+		if len(cands) == 0 {
+			for _, x := range byUbigeo[u] {
+				if snapbuild.SameStreetName(txt.Key(c.StreetName), x) {
+					cands = append(cands, x)
+				}
+			}
+			similar = true
+		}
 		s := nearest(d.point, cands)
+		if s != nil && similar {
+			if lineDist(d.point, s) > unknownDistance {
+				s = nil
+			} else {
+				stats["calle_por_nombre_parecido"]++
+			}
+		}
 		if s == nil {
 			stats["calle_no_encontrada"]++
+			if *unknownOut != "" && inDistrict(districts, d.point, u) {
+				k := u + "|" + c.StreetType + "|" + txt.Key(c.StreetName)
+				x := unknown[k]
+				if x == nil {
+					x = &unknownStreet{ubigeo: u, typ: c.StreetType, name: c.StreetName, votes: map[string]int{}, texts: map[string]bool{}}
+					unknown[k] = x
+				}
+				x.deliveries++
+				x.texts[r.MatchKey] = true
+				if near, dist := nearestIn(d.point, byUbigeo[u]); near != nil && dist <= unknownDistance {
+					x.votes[near.Type+"|"+near.Name]++
+				} else {
+					x.far++
+				}
+			}
 			continue
 		}
 		stats["entregas_con_puerta"]++
@@ -161,7 +203,7 @@ func main() {
 		k := u + "|" + street + "|" + strconv.Itoa(num)
 		dr := doors[k]
 		if dr == nil {
-			dr = &door{key: k, ubigeo: u, street: street, number: num, matchKeys: map[string]bool{}}
+			dr = &door{key: k, ubigeo: u, street: street, number: num, matchKeys: map[string]bool{}, similar: similar}
 			doors[k] = dr
 			order = append(order, k)
 		}
@@ -227,7 +269,7 @@ func main() {
 	w.Write([]string{"ubigeo", "calle", "numero", "entregas", "textos", "calidad", "motivo", "oro_por_texto",
 		"lat", "lng", "dist_calle", "rep_dias", "rep_fraccion", "rep_llegada_dias",
 		"interp_dist", "interp_salto", "vecino_dist", "vecino_salto",
-		"oficial_dist", "oficial_llegada_dist", "osm_dist"})
+		"oficial_dist", "oficial_llegada_dist", "osm_dist", "nombre_parecido"})
 	ff := func(v float64) string {
 		if v < 0 {
 			return ""
@@ -269,7 +311,7 @@ func main() {
 		row := []string{dr.ubigeo, dr.street, strconv.Itoa(dr.number), strconv.Itoa(len(dr.ds)), strconv.Itoa(len(dr.matchKeys)),
 			dr.quality, dr.reason, strconv.FormatBool(dr.goldByText)}
 		if !has {
-			row = append(row, "", "", "", "0", "0", strconv.Itoa(arrDays), "", "", "", "", "", ff(sameNumber(official[sk], dr.number, arrPoint)), "")
+			row = append(row, "", "", "", "0", "0", strconv.Itoa(arrDays), "", "", "", "", "", ff(sameNumber(official[sk], dr.number, arrPoint)), "", strconv.FormatBool(dr.similar))
 			w.Write(row)
 			continue
 		}
@@ -285,7 +327,7 @@ func main() {
 			strconv.Itoa(repDays), strconv.FormatFloat(repFrac, 'f', 2, 64), strconv.Itoa(arrDays),
 			ff(interp), intOrEmpty(gap), ff(vd), intOrEmpty(vgap),
 			ff(sameNumber(official[sk], dr.number, &p)), ff(sameNumber(official[sk], dr.number, arrPoint)),
-			ff(sameNumber(osm[sk], dr.number, &p)))
+			ff(sameNumber(osm[sk], dr.number, &p)), strconv.FormatBool(dr.similar))
 		w.Write(row)
 	}
 	w.Flush()
@@ -296,6 +338,79 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("%s: %d entregas, %d puertas; %v", *out, len(ds), len(order), stats)
+	if *unknownOut != "" {
+		if err := writeUnknown(*unknownOut, unknown); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("%s: %d nombres de calle sin encontrar", *unknownOut, len(unknown))
+	}
+}
+
+// unknownDistance es la distancia máxima de una entrega a la calle sobre la que se
+// dice que cae.
+const unknownDistance = 25.0
+
+// unknownStreet es un nombre de calle que el snapshot no tiene en su distrito.
+type unknownStreet struct {
+	ubigeo, typ, name string
+	deliveries, far   int
+	texts             map[string]bool
+	votes             map[string]int // calle del snapshot más cercana a cada entrega
+}
+
+func writeUnknown(path string, unknown map[string]*unknownStreet) error {
+	list := make([]*unknownStreet, 0, len(unknown))
+	for _, x := range unknown {
+		list = append(list, x)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		if a.deliveries != b.deliveries {
+			return a.deliveries > b.deliveries
+		}
+		return a.ubigeo+a.typ+a.name < b.ubigeo+b.typ+b.name
+	})
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	w := csv.NewWriter(f)
+	w.Write([]string{"ubigeo", "tipo", "nombre", "entregas", "direcciones", "lejos_de_toda_calle",
+		"calle_1", "votos_1", "calle_2", "votos_2"})
+	for _, x := range list {
+		type vote struct {
+			street string
+			n      int
+		}
+		var vs []vote
+		for s, n := range x.votes {
+			vs = append(vs, vote{s, n})
+		}
+		sort.Slice(vs, func(i, j int) bool { return vs[i].n > vs[j].n || vs[i].n == vs[j].n && vs[i].street < vs[j].street })
+		vs = append(vs, vote{}, vote{})
+		w.Write([]string{x.ubigeo, x.typ, x.name, strconv.Itoa(x.deliveries), strconv.Itoa(len(x.texts)), strconv.Itoa(x.far),
+			vs[0].street, strconv.Itoa(vs[0].n), vs[1].street, strconv.Itoa(vs[1].n)})
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func nearestIn(p geo.Point, streets []*snapshot.Street) (*snapshot.Street, float64) {
+	var best *snapshot.Street
+	bestD := -1.0
+	for _, s := range streets {
+		if s.Name == "" {
+			continue
+		}
+		if d := lineDist(p, s); d >= 0 && (bestD < 0 || d < bestD) {
+			best, bestD = s, d
+		}
+	}
+	return best, bestD
 }
 
 func intOrEmpty(v int) string {

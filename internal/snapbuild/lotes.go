@@ -252,6 +252,13 @@ func lotNameMatches(keys []string, s *snapshot.Street) bool {
 	return false
 }
 
+// SameStreetName indica si key (txt.Key de un nombre de vía) puede ser el nombre de
+// la calle o de uno de sus alias, escrito más corto, más largo o con otra grafía.
+// Solo es evidencia junto con la posición: sola, confunde calles de nombre parecido.
+func SameStreetName(key string, s *snapshot.Street) bool {
+	return key != "" && lotNameMatches([]string{key}, s)
+}
+
 // lotSameName es sameName con tolerancia a la grafía: cada palabra significativa
 // del nombre más corto tiene en el otro una igual, de la misma fonética, a una
 // letra de distancia si es larga, o una que empieza con ella: la capa recorta los

@@ -64,7 +64,9 @@ func TestAddUnconfirmed(t *testing.T) {
 			{street: s, number: 170, point: at(0.0007), id: "D", distance: 8, candidate: true}, // candidata coherente
 			{street: s, number: 340, point: at(0.0030), id: "E", distance: 8, candidate: true}, // candidata sin confirmar
 			{street: s, number: 360, point: at(0.0040), id: "F", distance: 8, candidate: true, repeated: true},
-			{street: s, number: 100, point: at(0.0001), id: "G", distance: 8}, // número ya ubicado
+			{street: s, number: 100, point: at(0.0001), id: "G", distance: 8},                 // número ya ubicado
+			{street: s, number: 152, point: at(0.00052), id: "H", distance: 8, similar: true}, // nombre parecido, coherente
+			{street: s, number: 380, point: at(0.0050), id: "I", distance: 8, similar: true},  // nombre parecido, sin confirmar
 		}
 	}
 
@@ -72,7 +74,7 @@ func TestAddUnconfirmed(t *testing.T) {
 	b := &builder{streets: []*snapshot.Street{s}}
 	st := map[string]int{}
 	b.addUnconfirmed(waiting(s), true, st)
-	want := map[int]string{100: "osm:n1", 200: "osm:n2", 150: "gpsc:A", 320: "gpsp:B", 170: "gpsc:D", 360: "gpsc:F"}
+	want := map[int]string{100: "osm:n1", 200: "osm:n2", 150: "gpsc:A", 320: "gpsp:B", 170: "gpsc:D", 360: "gpsc:F", 152: "gpsc:H"}
 	got := refs(s)
 	if len(got) != len(want) {
 		t.Fatalf("anclas: %v, se esperaba %v (%v)", got, want, st)

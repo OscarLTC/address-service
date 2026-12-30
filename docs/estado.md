@@ -279,6 +279,28 @@ San Borja, San Isidro, Jesús María, San Miguel, La Molina, el Cercado, Pueblo 
 - En San Martín de Porres no cambia nada: de sus 12,109 tramos, 7,954 no tienen nombre de vía y la verdad oro del distrito es casi toda de manzana y lote.
 - El snapshot publicado no incluye esta fuente.
 
+### Entregas con el nombre de calle acortado (2026-12-29)
+
+De las direcciones con GPS, 10,654 no entraban al snapshot porque su calle "no se encuentra". Casi todas son nombres acortados o con otra grafía ("Av. Larco" por "Avenida José Larco", "Lord Nelson" por "Almirante Lord Nelson"): el resolver los entiende, pero el cargador de GPS pedía el nombre igual. Con `-gps-coherencia`, el cargador acepta una calle de nombre parecido si la entrega cae a 25 m o menos de ella. Entran 6,243 direcciones más.
+
+Contra las puertas oficiales, con la calle hallada por nombre parecido: oro 100 % (89), plata coherente 94 % (72; las 4 que fallan están a 51-66 m), plata sin confirmar 87 % (106). Por eso la plata sin confirmar de nombre parecido no entra ni sirve de apoyo a otras.
+
+| Validación cruzada, sin certificación | Solo coherencia | Con nombres parecidos y rangos de Lince |
+|---|---:|---:|
+| Total: bien resuelto sin revisión | 65.3 % | 66.5 % |
+| Total: acierto de lo que pasa sin revisión | 89.4 % | 89.8 % |
+| Jesús María: bien resuelto y acierto | 77.7 % y 89.4 % | 80.0 % y 90.4 % |
+| Surquillo | 75.9 % y 93.2 % | 79.6 % y 93.5 % |
+| San Isidro | 72.5 % y 86.0 % | 76.5 % y 88.6 % |
+| Lince | 70.5 % y 90.2 % | 82.1 % y 98.5 % |
+| Miraflores | 93.6 % y 99.8 % | 93.6 % y 99.7 % |
+
+- Benchmark v2, holdout, con la certificación: los MATCH correctos fuera de Miraflores pasan de 239 a 316 (Surquillo 133, Jesús María 86, Surco 97), ninguno equivocado.
+- Las puertas de GPS confiables quedan en 5,629 (eran 1,351 con solo el oro).
+- El error nuevo de Miraflores es una dirección oro cuyo GPS cae donde está otro número de la misma calle: un número mal leído en la verdad, que antes iba a revisión.
+- Al tener anclas calles que no tenían, 7 direcciones que iban a revisión pasan con una interpolación ancha y fallan, y otras 7 dejan de fallar.
+- Lo que sigue sin encontrarse, según la lista de `gpsdoors -sin-calle`, son 3,847 nombres con 5,533 entregas; 3,604 de esos nombres tienen una o dos entregas. Solo 58 tienen tres o más entregas sobre una misma calle, y varios son centros comerciales o calles renombradas: es una lista para revisar en el editor, no para cargar sola.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

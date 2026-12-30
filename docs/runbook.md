@@ -76,7 +76,7 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    go run ./cmd/accuracy -truth data/private/golden_gps_v4.csv -catastro data/catastro/150122 -gps-coherencia
    go run ./cmd/benchmark ... -truth data/private/golden_gps_v4.csv -gps-coherencia
    ```
-   `cmd/gpsdoors` compara cada regla con las puertas oficiales; hay que repetirlo antes de cambiar sus umbrales.
+   `cmd/gpsdoors` compara cada regla con las puertas oficiales; hay que repetirlo antes de cambiar sus umbrales. Con `-sin-calle data/private/calles_no_encontradas.csv` lista los nombres de calle que el snapshot no tiene y la calle sobre la que caen sus entregas: sirve para cargar alias en el editor.
 
    Barranco y el Cercado se miden igual, con los datos del Instituto Catastral de Lima (`cmd/accuracy` también acepta `-lotes`):
    ```bash
