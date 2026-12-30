@@ -311,6 +311,25 @@ Las puertas de GPS que la numeración de su calle no confirma pasan a una cola d
 - La cola está cargada en la base local. Ningún operador ha decidido nada todavía: falta medir cuánto tarda cada puerta y qué fracción se confirma antes de estimar el esfuerzo.
 - El snapshot publicado no cambia mientras no haya decisiones.
 
+### Direcciones de manzana y lote con los lotes de COFOPRI: piloto, sin integrar (2026-12-30)
+
+La verdad v4 tiene 8,769 direcciones de manzana y lote (4,515 oro o plata). El GPS propio no sirve para ubicar a otras: de 3,474 con urbanización, solo 52 comparten manzana con otra, y las urbanizaciones se escriben de 6,179 formas distintas.
+
+La capa pública de lotes de COFOPRI (`FORMALIZACION_PSAD56`, con manzana, lote y pueblo; sin datos de personas) se probó en tres distritos, comparando el centro del lote con el GPS oro o plata de la dirección:
+
+| Distrito | Direcciones | COFOPRI tiene ese lote a 60 m del GPS | Ubicadas por el texto | A 50 m o menos | A 100 m o menos |
+|---|---:|---:|---:|---:|---:|
+| Villa El Salvador | 699 | 78 % | 257 (37 %) | 87 % (112) | 90 % |
+| San Juan de Lurigancho | 1,050 | 55 % | 211 (20 %) | 83 % (135) | 86 % |
+| San Martín de Porres | 767 | 21 % | 75 (10 %) | 30 % (44) | 41 % |
+
+- El lote existe; lo difícil es saber de qué pueblo habla el texto: el mismo par de manzana y lote está en una mediana de 11 pueblos de San Juan de Lurigancho y de 126 de Villa El Salvador.
+- En Villa El Salvador casi todo se ubica por sector y grupo ("Sector 2 Grupo 9"), que COFOPRI trae en el nombre del pueblo. En San Juan de Lurigancho, por el nombre principal del pueblo con tolerancia a una letra, y la etapa o el grupo para desempatar.
+- En San Martín de Porres no sirve: la mayoría de sus lotes no trae manzana y los nombres se repiten.
+- Ubicar por un par de manzana y lote único en el distrito, sin nombre de pueblo, acierta solo el 67 %: descartado.
+- El acierto no alcanza para aceptar sin revisión. Parte del error es del GPS plata, pero no se pudo separar: hay muy pocas filas oro (39, 17 y 11).
+- No se integró nada: fue un piloto con scripts temporales. Los datos descargados no están en el repositorio.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.
