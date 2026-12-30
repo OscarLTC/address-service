@@ -328,7 +328,31 @@ La capa pública de lotes de COFOPRI (`FORMALIZACION_PSAD56`, con manzana, lote 
 - En San Martín de Porres no sirve: la mayoría de sus lotes no trae manzana y los nombres se repiten.
 - Ubicar por un par de manzana y lote único en el distrito, sin nombre de pueblo, acierta solo el 67 %: descartado.
 - El acierto no alcanza para aceptar sin revisión. Parte del error es del GPS plata, pero no se pudo separar: hay muy pocas filas oro (39, 17 y 11).
-- No se integró nada: fue un piloto con scripts temporales. Los datos descargados no están en el repositorio.
+- Las cifras de esta tabla son del piloto, con scripts temporales; la integración que sigue las mejora.
+
+### Lotes de COFOPRI en el resolver, en modo medición (2026-12-30)
+
+`cmd/cofoprifetch -ubigeo <código>` guarda en `data/cofopri/<ubigeo>/lotes.json` los pueblos y los lotes de un distrito (nombre del pueblo, manzana, lote y centro del lote; nada del predio ni de sus titulares). Con `snapshotbuild -pueblos` (o `accuracy -pueblos`) entran al snapshot, y el resolver ubica en el centro de su lote las direcciones de manzana y lote sin número de puerta cuando reconoce el pueblo en el texto:
+
+- por el nombre principal del pueblo, escrito como un nombre (al inicio o tras "AA.HH.", "Asoc.", "Coop."…), con una letra de tolerancia, y sin que la etapa, el sector o el grupo del texto contradigan los del pueblo (`LOT_BY_SETTLEMENT`);
+- por sector y grupo, en el pueblo que lleva el nombre del distrito y que nadie escribe (`LOT_BY_SECTOR_GROUP`).
+
+La respuesta sale con fuente `LOTE_COFOPRI`, precisión `ADDRESS_POINT` y decisión `ACCEPT_FLAGGED`; fuera de los distritos certificados va a revisión, como todo lo no verificado. Si el mismo lote aparece a más de 150 m en dos pueblos que cumplen, no se ubica.
+
+Contra el GPS oro y plata de las direcciones de manzana y lote:
+
+| Distrito | Direcciones oro o plata | Ubicadas por lote | A 50 m o menos | A 100 m o menos |
+|---|---:|---:|---:|---:|
+| Villa El Salvador | 267 | 105 (39 %) | 88 % | 91 % |
+| San Juan de Lurigancho | 606 | 104 (17 %) | 89 % | 92 % |
+
+- Solo con filas oro: 6 de 6 en Villa El Salvador y 4 de 5 en San Juan de Lurigancho. Son muy pocas para decidir nada.
+- Antes, esas direcciones quedaban en el centro de la urbanización, en la calle o en el distrito, casi todas en revisión.
+- Las reglas del nombre se ajustaron mirando los errores de San Juan de Lurigancho (el 83 % del piloto pasó a 89 %): esa cifra no está validada con direcciones que las reglas no hayan visto.
+- Los errores que quedan son pueblos homónimos dentro del distrito ("Simón Bolívar", "Paraíso"), que el texto no permite distinguir.
+- En la validación cruzada (solo filas oro) el total no se mueve: 66.2 % a 66.6 % bien sin revisión, con 13 filas resueltas por lote.
+- San Martín de Porres no se descargó: en el piloto no sirvió.
+- El snapshot publicado no incluye esta fuente. La capa no declara licencia.
 
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 

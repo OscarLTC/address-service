@@ -63,6 +63,29 @@ type Area struct {
 	Point  geo.Point
 }
 
+// Settlement es un pueblo de una capa de lotes con manzana y lote (COFOPRI): un
+// asentamiento, una cooperativa o un sector de un pueblo grande.
+type Settlement struct {
+	Ubigeo string
+	Name   string // nombre oficial, en una línea
+	// Main son las palabras que distinguen su nombre principal (internal/lots).
+	Main []string
+	// Quals son sus subdivisiones: por clase (S sector, G grupo, E etapa, Z zona,
+	// B barrio), sus valores.
+	Quals map[string][]string
+	// Implicit indica que su nombre principal es el del distrito ("Villa El
+	// Salvador"): el cliente no lo escribe, lo identifican el sector y el grupo.
+	Implicit bool
+}
+
+// Lot es un lote de un pueblo, con su manzana y su número de lote normalizados
+// (lots.Code) y su centro.
+type Lot struct {
+	Settlement int // índice en Snapshot.Settlements
+	Block, Lot string
+	Point      geo.Point
+}
+
 // Verified es una dirección con coordenada verificada (pin de operador o GPS de
 // entrega validado). KeyHash es sha256(match_key + "|" + ubigeo) en hex, el mismo
 // address_hash de canonical_addresses.
@@ -82,6 +105,9 @@ type Snapshot struct {
 	Streets  []Street
 	Areas    []Area
 	Verified []Verified
+	// Settlements y Lots son las capas de lotes con manzana y lote (modo medición).
+	Settlements []Settlement
+	Lots        []Lot
 }
 
 // AddressKeyHash calcula la clave de una dirección verificada.

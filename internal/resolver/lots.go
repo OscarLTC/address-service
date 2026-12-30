@@ -1,0 +1,166 @@
+package resolver
+
+import (
+	"math"
+	"sort"
+	"strings"
+
+	"addrsvc/internal/geo"
+	"addrsvc/internal/lots"
+	"addrsvc/internal/normalizer"
+	"addrsvc/internal/snapshot"
+)
+
+// Direcciones de manzana y lote con una capa de lotes (COFOPRI, modo medición). El
+// mismo par de manzana y lote existe en muchos pueblos de un distrito: lo que ubica
+// la dirección es saber de qué pueblo habla el texto.
+//
+// Medido contra el GPS de entrega oro y plata (docs/estado.md, 2026-12-30): por
+// sector y grupo en Villa El Salvador, 88 % a 50 m o menos (102); por el nombre del
+// pueblo en San Juan de Lurigancho, 89 % (104). Por un par único en el distrito,
+// sin pueblo, 67 %: no se usa.
+
+const (
+	// lotSpread es la mayor distancia entre los lotes que cumplen con el texto para
+	// tomarlos como el mismo lugar (el mismo lote partido, o dos vecinos).
+	lotSpread = 150.0
+	// lotMinWeight es el peso mínimo del nombre de un pueblo para creerle: descarta
+	// los nombres hechos de una sola palabra muy repetida en el distrito.
+	lotMinWeight = 3.0
+)
+
+// lotIndex son los lotes de un distrito por manzana y lote.
+type lotIndex struct {
+	byCode map[string][]*snapshot.Lot
+	// weight es el peso de cada palabra de un nombre principal: más alto cuanto
+	// menos pueblos del distrito la llevan.
+	weight map[string]float64
+}
+
+func buildLotIndexes(snap *snapshot.Snapshot) map[string]*lotIndex {
+	out := map[string]*lotIndex{}
+	names := map[string]map[string]bool{} // nombres principales distintos por distrito
+	for i := range snap.Lots {
+		l := &snap.Lots[i]
+		s := &snap.Settlements[l.Settlement]
+		ix := out[s.Ubigeo]
+		if ix == nil {
+			ix = &lotIndex{byCode: map[string][]*snapshot.Lot{}, weight: map[string]float64{}}
+			out[s.Ubigeo] = ix
+			names[s.Ubigeo] = map[string]bool{}
+		}
+		ix.byCode[l.Block+"|"+l.Lot] = append(ix.byCode[l.Block+"|"+l.Lot], l)
+	}
+	for i := range snap.Settlements {
+		s := &snap.Settlements[i]
+		if names[s.Ubigeo] != nil {
+			names[s.Ubigeo][strings.Join(s.Main, " ")] = true
+		}
+	}
+	for u, set := range names {
+		count := map[string]int{}
+		for name := range set {
+			for _, w := range strings.Fields(name) {
+				count[w]++
+			}
+		}
+		for w, n := range count {
+			out[u].weight[w] = math.Log(float64(len(set)+1) / (float64(n) + 0.5))
+		}
+	}
+	return out
+}
+
+// locateLot ubica una dirección de manzana y lote en el centro de su lote. Devuelve
+// el punto, el pueblo y cómo lo reconoció (el flag de la respuesta).
+func (r *Resolver) locateLot(ubigeo string, c normalizer.Components) (geo.Point, *snapshot.Settlement, string, bool) {
+	ix := r.lots[ubigeo]
+	if ix == nil || c.Block == "" || c.Lot == "" {
+		return geo.Point{}, nil, "", false
+	}
+	cands := ix.byCode[lots.Code(c.Block)+"|"+lots.Code(c.Lot)]
+	if len(cands) == 0 {
+		return geo.Point{}, nil, "", false
+	}
+	// Sin el tipo de vía: "CALLE" está a una letra de "VALLE".
+	text := lots.Words(c.Urbanization + lots.Break + c.StreetName)
+	quals := lots.Quals(text)
+	settlement := func(l *snapshot.Lot) *snapshot.Settlement { return &r.snap.Settlements[l.Settlement] }
+
+	// Pueblos cuyo nombre principal está completo en el texto; manda el de más peso.
+	best := 0.0
+	named := map[string]bool{}
+	for _, l := range cands {
+		s := settlement(l)
+		name := strings.Join(s.Main, " ")
+		if s.Implicit || named[name] || lots.Conflict(quals, s.Quals) {
+			continue
+		}
+		w := 0.0
+		for _, word := range s.Main {
+			w += ix.weight[word]
+		}
+		if w < lotMinWeight || !lots.Phrase(s.Main, text) {
+			continue
+		}
+		if w > best+1e-9 {
+			best, named = w, map[string]bool{}
+		}
+		if w >= best-1e-9 {
+			named[name] = true
+		}
+	}
+	var pick []*snapshot.Lot
+	how := "LOT_BY_SETTLEMENT"
+	switch {
+	case len(named) > 0:
+		for _, l := range cands {
+			if s := settlement(l); named[strings.Join(s.Main, " ")] && !lots.Conflict(quals, s.Quals) {
+				pick = append(pick, l)
+			}
+		}
+		if spread(pick) > lotSpread {
+			// El mismo pueblo tiene esa manzana y ese lote en varias etapas o grupos.
+			if len(quals) == 0 {
+				return geo.Point{}, nil, "", false
+			}
+			var narrowed []*snapshot.Lot
+			for _, l := range pick {
+				if lots.Agree(quals, settlement(l).Quals) {
+					narrowed = append(narrowed, l)
+				}
+			}
+			pick, how = narrowed, "LOT_BY_SETTLEMENT_STAGE"
+		}
+	case len(quals) >= 2:
+		// El pueblo que se llama como el distrito no se escribe: lo dicen su sector
+		// y su grupo, y tienen que coincidir los dos.
+		for _, l := range cands {
+			if s := settlement(l); s.Implicit && lots.SameKinds(quals, s.Quals) && lots.Agree(quals, s.Quals) {
+				pick = append(pick, l)
+			}
+		}
+		how = "LOT_BY_SECTOR_GROUP"
+	}
+	if len(pick) == 0 || spread(pick) > lotSpread {
+		return geo.Point{}, nil, "", false
+	}
+	sort.Slice(pick, func(i, j int) bool { return pick[i].Point[0] < pick[j].Point[0] })
+	var p geo.Point
+	for _, l := range pick {
+		p[0] += l.Point[0] / float64(len(pick))
+		p[1] += l.Point[1] / float64(len(pick))
+	}
+	return p, settlement(pick[0]), how, true
+}
+
+// spread es la mayor distancia entre dos lotes de la lista.
+func spread(ls []*snapshot.Lot) float64 {
+	d := 0.0
+	for i := range ls {
+		for j := i + 1; j < len(ls); j++ {
+			d = max(d, geo.DistanceM(ls[i].Point, ls[j].Point))
+		}
+	}
+	return d
+}

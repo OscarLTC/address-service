@@ -53,7 +53,8 @@ type Result struct {
 	ResolutionType string   `json:"resolution_type,omitempty"`
 	Flags          []string `json:"flags"`
 	// Source dice de dónde sale la coordenada: CATASTRO_MUNICIPAL, GPS_ENTREGA,
-	// GPS_ENTREGA_CONFIRMADO, GPS_ENTREGA_PLATA, OPERADOR u OSM (puntos de dirección), MIXED si se interpoló entre fuentes,
+	// GPS_ENTREGA_CONFIRMADO, GPS_ENTREGA_PLATA, OPERADOR u OSM (puntos de dirección), LOTE_COFOPRI (centro del lote de una
+	// dirección de manzana y lote), MIXED si se interpoló entre fuentes,
 	// BLOCK_MODEL, STREET, AREA o DISTRICT.
 	Source string `json:"source,omitempty"`
 	// LocationConfidence es la probabilidad de que la coordenada caiga dentro del
@@ -105,6 +106,8 @@ type Resolver struct {
 	// directions cuenta, por nombre sin la dirección cardinal, cuántas variantes
 	// hay en la ciudad ("ANGAMOS" -> ESTE y OESTE: 2).
 	directions map[string]int
+	// lots son las capas de lotes con manzana y lote, por distrito (lots.go).
+	lots map[string]*lotIndex
 }
 
 // SetCertified limita la aceptación sin revisión a esos distritos (nil: todos).
@@ -197,6 +200,7 @@ func New(norm *normalizer.Normalizer, snap *snapshot.Snapshot, centroids map[str
 		idx(a.Ubigeo).areas[a.Key] = a
 	}
 	r.hints = ParallelHints(snap.Streets)
+	r.lots = buildLotIndexes(snap)
 	return r
 }
 
@@ -276,6 +280,22 @@ func (r *Resolver) resolve(req normalizer.Request, n normalizer.Result) (res Res
 		res.Canonical = n.Normalized
 		res.Flags = append(res.Flags, "VERIFIED_"+strings.ToUpper(v.Method))
 		return res
+	}
+
+	// Manzana y lote, sin número de puerta: si una capa de lotes tiene ese lote en
+	// el pueblo que nombra el texto, su centro ubica la dirección mejor que la calle
+	// o el centro de la urbanización. Va con marca: acierta el 88 % a 50 m.
+	if c.Number == "" {
+		if p, s, how, ok := r.locateLot(n.Location.Ubigeo, c); ok {
+			res.Location, res.PrecisionLevel, res.ResolutionType = toPoint(p), AddressPoint, "LOT_MATCH"
+			res.Source = "LOTE_COFOPRI"
+			res.Score = 0.8
+			res.Canonical = s.Name + " Mz " + c.Block + " Lt " + c.Lot
+			res.Flags = append(res.Flags, how)
+			res.Decision = AcceptFlagged
+			res.Status = statusOf(res.Decision)
+			return res
+		}
 	}
 
 	if c.StreetName != "" && d != nil {
@@ -475,6 +495,8 @@ func locationConfidence(precision, source string, wide bool) float64 {
 		switch {
 		case source == "CATASTRO_MUNICIPAL" || source == "GPS_ENTREGA" || source == "GPS_ENTREGA_CONFIRMADO" || source == "OPERADOR":
 			return 0.99 // catastro 99.5 % (441), GPS 99.1 % (111), GPS confirmado 100 % (70)
+		case source == "LOTE_COFOPRI":
+			return 0.88 // por sector y grupo 88 % (102), por nombre del pueblo 89 % (104)
 		case wide:
 			return 0.5 // OSM con el mismo número repetido lejos: 40 % (5)
 		default:

@@ -86,6 +86,13 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    ```
    El archivo se carga en el admin, en **Puertas de GPS → Cargar cola** (revisor o administrador). Reemplaza las puertas pendientes de los distritos que trae y no vuelve a preguntar por las ya decididas. Hay que construirlo con las mismas capas que el snapshot publicado: una capa de más ubica números que el publicado no tendrá. Las decisiones se aplican solas en cualquier snapshot construido con `-db` y `-gps`: la puerta confirmada entra como `GPS_ENTREGA_CONFIRMADO` y la rechazada no entra. Como la decisión vale para la fila de GPS de esa puerta, la medición sigue apartando esa fila en su partición o en su pliegue.
 
+   Para medir las direcciones de manzana y lote con los lotes de COFOPRI (por ahora útiles en Villa El Salvador y San Juan de Lurigancho):
+   ```bash
+   go run ./cmd/cofoprifetch -ubigeo 150142
+   go run ./cmd/accuracy ... -pueblos data/cofopri/150142,data/cofopri/150132
+   ```
+   El snapshot publicado no lleva `-pueblos` mientras no se decida usar esa fuente con clientes.
+
    Barranco y el Cercado se miden igual, con los datos del Instituto Catastral de Lima (`cmd/accuracy` también acepta `-lotes`):
    ```bash
    go run ./cmd/iclfetch -out data/lotes

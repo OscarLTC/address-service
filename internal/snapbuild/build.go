@@ -118,6 +118,10 @@ type Options struct {
 	// LotesDirs son directorios de cmd/lotesfetch (data/lotes/<ubigeo>): los números
 	// de puerta de una capa de lotes entran como anclas, sin reemplazar a ninguna.
 	LotesDirs []string
+	// SettlementDirs son directorios de cmd/cofoprifetch (data/cofopri/<ubigeo>): los
+	// lotes con manzana y lote de sus pueblos entran al snapshot para ubicar
+	// direcciones de manzana y lote (modo medición).
+	SettlementDirs []string
 	// DoorDecisions son las decisiones de operadores sobre puertas de GPS, por
 	// DoorKey. Si es nil y hay DSN, se leen de la base (cola de puertas).
 	DoorDecisions map[string][]DoorDecision
@@ -297,6 +301,14 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 	}
 	if len(lotesMeta) > 0 {
 		s.Meta["source_lotes"] = "Números de puerta de capas de lotes: " + strings.Join(lotesMeta, "; ")
+	}
+	for _, dir := range o.SettlementDirs {
+		st, source, err := loadSettlements(dir, cat, s)
+		if err != nil {
+			return nil, fmt.Errorf("pueblos %s: %w", dir, err)
+		}
+		s.Meta["pueblos"] = strings.TrimPrefix(s.Meta["pueblos"]+"; "+source, "; ")
+		log.Printf("pueblos %s: %v", dir, st)
 	}
 	s.SortAnchors()
 	return s, nil

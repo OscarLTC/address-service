@@ -1,0 +1,103 @@
+package lots
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestMainName(t *testing.T) {
+	cases := map[string]string{
+		"PJV  VILLA EL SALVADOR\nSECT  SEGUNDO GRUPO RESIDENCIAL  9":           "VILLA SALVADOR",
+		"PROG  CIUDAD MRCAL.CACERES, SECT II\nBARRIO  3 GRUPO RESIDENCIAL  R":  "MARISCAL CACERES",
+		"COOP VIV  EL VALLE LTDA. 507(3RA ETAPA Y AMPLIACION)\nETAPA  TERCERA": "VALLE",
+		"AH  PANORAMA 3 DE JULIO":                      "PANORAMA 3 JULIO",
+		"PJV  CRUZ DE MOTUPE\nETAPA  PRIMERA GRUPO  2": "CRUZ MOTUPE",
+		"AH  PUEBLO LIBRE":                             "PUEBLO LIBRE",
+		"PUEBLO JOVEN  LOS ANGELES":                    "ANGELES",
+	}
+	for name, want := range cases {
+		if got := strings.Join(Main(name), " "); got != want {
+			t.Errorf("Main(%q) = %q, se esperaba %q", name, got, want)
+		}
+	}
+}
+
+func TestQuals(t *testing.T) {
+	cases := []struct {
+		text string
+		want map[string][]string
+	}{
+		{"PJV  VILLA EL SALVADOR\nSECT  SEGUNDO GRUPO RESIDENCIAL  9", map[string][]string{"S": {"2"}, "G": {"9"}}},
+		{"Sector 2 Grupo 9 frente al parque", map[string][]string{"S": {"2"}, "G": {"9"}}},
+		{"SECTOR 1 GRUPO20", map[string][]string{"S": {"1"}, "G": {"20"}}},
+		{"COOPERATIVA LOS OLMOS 3 ETAPA", map[string][]string{"E": {"3"}}},
+		{"PJV  CRUZ DE MOTUPE\nETAPA  PRIMERA GRUPO  2", map[string][]string{"E": {"1"}, "G": {"2"}}},
+		{"BARRIO  3 GRUPO RESIDENCIAL  R", map[string][]string{"B": {"3"}, "G": {"R"}}},
+		{"cooperativa los olmos, 4 ta etapa", map[string][]string{"E": {"4"}}},
+		{"COOP VIV  EL VALLE LTDA. 507 (1RA Y 5TA ETAPA)\nETAPA  PRIMERA", map[string][]string{"E": {"5", "1"}}},
+		{"URBANIZACION LOS ALAMOS", map[string][]string{}},
+	}
+	for _, c := range cases {
+		if got := Quals(Words(c.text)); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("Quals(%q) = %v, se esperaba %v", c.text, got, c.want)
+		}
+	}
+}
+
+func TestHasAndCode(t *testing.T) {
+	text := Words("RAMIRO QUISPHE POR LA ESTACION TAMBOR")
+	for _, w := range []string{"QUISPE", "RAMIRO", "TAMBORA"} {
+		if !Has(w, text) {
+			t.Errorf("%q debería estar en %v", w, text)
+		}
+	}
+	for _, w := range []string{"RAMON", "CALDERON", "LA"} {
+		if w != "LA" && Has(w, text) {
+			t.Errorf("%q no debería estar en %v", w, text)
+		}
+	}
+	for in, want := range map[string]string{"01": "1", "A-1": "A1", "0": "0", " c ": "C", "163A": "163A"} {
+		if got := Code(in); got != want {
+			t.Errorf("Code(%q) = %q, se esperaba %q", in, got, want)
+		}
+	}
+}
+
+func TestPhrase(t *testing.T) {
+	cases := []struct {
+		main, text string
+		want       bool
+	}{
+		{"ANGELES", "AH LOS ANGELES", true},
+		{"ANGELES", "LOS ANGELES", true},
+		{"ANGELES", "ASENTAMIENTO HUMANO ANGELS", true}, // una letra de diferencia
+		{"ANGELES", "CERRO LOS ANGELES", false},
+		{"ANGELES", "PARADERO 3" + Break + "LOS ANGELES", true},
+		{"RICARDO PALMA", "LOS OLMOS POR EL COLEGIO RICARDO PALMA", false},
+		{"SAN FERNANDO", "AAHH MIRADOR DE SAN FERNANDO", false},
+		{"SENOR MILAGROS", "SEÑOR DE LOS MILAG", true},
+		{"SAN JUAN CAMPOY", "ASOC LOS OLMOS" + Break + "PRIMAVERA CAMPOY SAN JUAN", false},
+		{"CRUZ MOTUPE", "GRUPO 2 CRUZ DE MOTUPE", false}, // el 2 no es una marca de pueblo
+		{"CRUZ MOTUPE", "CRUZ DE MOTUPE GRUPO 2", true},
+	}
+	for _, c := range cases {
+		if got := Phrase(strings.Fields(c.main), Words(c.text)); got != c.want {
+			t.Errorf("Phrase(%q, %q) = %v, se esperaba %v", c.main, c.text, got, c.want)
+		}
+	}
+}
+
+func TestAgree(t *testing.T) {
+	settlement := map[string][]string{"S": {"2"}, "G": {"9"}}
+	if !Agree(map[string][]string{"G": {"9"}}, settlement) || Agree(map[string][]string{"G": {"8"}}, settlement) ||
+		Agree(map[string][]string{"E": {"1"}}, settlement) {
+		t.Error("Agree: cada subdivisión del texto debe existir en el pueblo con su valor")
+	}
+	if Conflict(map[string][]string{"G": {"9"}, "E": {"1"}}, settlement) || !Conflict(map[string][]string{"S": {"4"}}, settlement) {
+		t.Error("Conflict: solo cuando la misma clase trae otro valor")
+	}
+	if !SameKinds(map[string][]string{"S": {"1"}, "G": {"1"}}, settlement) || SameKinds(map[string][]string{"S": {"2"}}, settlement) {
+		t.Error("SameKinds: las mismas clases, ni más ni menos")
+	}
+}
