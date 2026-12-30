@@ -9,8 +9,9 @@ Procedimientos de operación del servicio. Plano de datos: `cmd/resolver`. Plano
    go run ./cmd/catastrofetch -out data/catastro/150122   # solo si hace falta actualizarla
    # -gps-plata (por defecto) suma las direcciones plata como anclas, nunca como verificadas
    go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -catastro data/catastro/150122 \
-     -gps data/private/golden_gps_v3.csv -db "$DATABASE_URL"
+     -gps data/private/golden_gps_v3.csv -db "$DATABASE_URL" -pueblos data/cofopri/150142
    ```
+   `-pueblos` suma los lotes de COFOPRI de Villa El Salvador, el único distrito donde se decidió publicarlos.
 2. Revisar el resultado antes de publicar. Comparar contra la versión anterior, por distrito, sobre la partición test del GPS de entrega:
    ```bash
    go run ./cmd/geoeval -snapshot data/snapshot/lima.snap -golden data/private/golden_gps_v3.csv -quality oro -split test      -html data/private/reportes/acierto_distritos.html
@@ -96,7 +97,7 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    go run ./cmd/snapshotbuild -out data/snapshot/diag_pueblos.snap -pueblos data/cofopri/150142,data/cofopri/150132
    go run ./cmd/lotseval -snapshot data/snapshot/diag_pueblos.snap -lejos data/private/lotes_lejos.csv
    ```
-   El snapshot publicado no lleva `-pueblos` mientras no se decida usar esa fuente con clientes.
+   El snapshot publicado lleva `-pueblos` solo con Villa El Salvador; los demás distritos siguen en medición.
 
    Barranco y el Cercado se miden igual, con los datos del Instituto Catastral de Lima (`cmd/accuracy` también acepta `-lotes`):
    ```bash

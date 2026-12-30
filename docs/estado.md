@@ -367,7 +367,7 @@ Por sector y grupo: 88 % a 50 m (102, todas en Villa El Salvador). Por el nombre
 - En la validación cruzada (solo filas oro) el total no se mueve: 66.2 % a 66.6 % bien sin revisión.
 - En COFOPRI muchos lotes vienen sin pueblo, manzana o lote (en Ate, 45 mil de 70 mil) y no se usan. No se investigó la causa: el servicio bloqueó la consulta que los contaba.
 - San Martín de Porres no se descargó: en el piloto no sirvió.
-- El snapshot publicado no incluye esta fuente. La capa no declara licencia.
+- Desde el snapshot `2026-12-30T204156Z` el archivo publicado lleva los lotes de Villa El Salvador (`-pueblos data/cofopri/150142`), y solo esos. Contra el anterior (`2026-12-12T211327Z`), en la partición test del GPS oro: AUTO_ACCEPT igual (210 filas, 98.1 % a 50 m), Miraflores igual, y cuatro direcciones de Villa El Salvador pasan a ubicarse por sector y grupo. Villa El Salvador no es un distrito certificado: en el servicio esas direcciones siguen en revisión, pero con el punto del lote. La capa no declara licencia.
 
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
