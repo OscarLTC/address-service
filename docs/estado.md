@@ -498,6 +498,29 @@ Trece distritos más el catastro de Lurigancho (`cmd/lotseval -callao`): 698 ubi
 
 **Publicado** en el snapshot `2026-12-31T151628Z`: a los lotes de Villa El Salvador y San Juan de Lurigancho (vueltos a descargar el 2026-12-31) se suman los de Lurigancho, formalización y catastro urbano. Contra el anterior (`2026-12-31T143347Z`), en la partición test del GPS oro: AUTO_ACCEPT igual (242), Miraflores igual (95.9 % sin revisión, 100 % de acierto), Lince y San Juan de Lurigancho iguales. Contra oro y plata, en los tres distritos con lotes: 332 de 890 direcciones de manzana y lote ubicadas por lote, 87 % a 50 m (antes 301 de 765). Lurigancho no es un distrito certificado: en el servicio sigue en revisión, con el punto del lote. El catastro urbano tampoco declara licencia.
 
+### Calles de COFOPRI para las direcciones sin calle: medido y descartado (2026-12-31)
+
+Los dos servicios de COFOPRI traen vías con nombre: la capa "Calles" de la formalización (por pueblo; 10,797 tramos en San Juan de Lurigancho, 5,507 en Ate) y los ejes de vía del catastro urbano (4,883 en Ate, 3,385 en Lurigancho). Se probaron en Ate, San Juan de Lurigancho y Lurigancho, sumadas al snapshot como las vías del Instituto Catastral (`-vias`) y dejando fuera los nombres genéricos ("Pasaje 2", "Calle S/N"), que son tres de cada cuatro tramos.
+
+Contra el GPS oro y plata de las direcciones con calle en el texto (19,712; 1,576 sin encontrar la calle):
+
+| | Resultado |
+|---|---:|
+| Direcciones que pasan a encontrar calle | 112 |
+| De esas, con el GPS a 40 m o menos de la calle hallada | 32 |
+| Direcciones que cambian de calle | 125 |
+| De esas, pasan de una calle a 40 m del GPS a una más lejos | 53 |
+| De esas, pasan de una calle lejos a una a 40 m | 3 |
+
+Hace más daño que bien. Las causas, vistas en los casos:
+
+- **Tramos cortos de calles que OSM ya tiene con otra grafía.** COFOPRI dibuja solo el pedazo que cruza su pueblo; entra como calle nueva con el nombre exacto y le gana a la de OSM, que es la misma y está completa.
+- **Nombres truncados** ("Miguel", "Manuel", el final cortado de una avenida larga), que coinciden en parte con muchas direcciones.
+- **Ejes del catastro urbano mal ubicados:** varios quedan a 7 y hasta 20 km de las entregas que los nombran, y el tipo de vía viene con prefijos que no se leen.
+- Sumar solo los nombres que no existen en el distrito con ningún tipo de vía no lo arregla (36 empeoran de 101 que cambian), y dejar de quitarle alias a las calles de OSM tampoco.
+
+El código de la prueba no se dejó en el repositorio. Si se retoma, lo aprovechable sería usar el nombre de COFOPRI como alias de la calle de OSM que pasa por el mismo sitio con una letra de diferencia, no como calle nueva; esas direcciones ya encuentran su calle hoy, con menos puntaje.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.
