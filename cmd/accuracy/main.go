@@ -41,6 +41,7 @@ func main() {
 	pueblos := flag.String("pueblos", "", "capas de lotes con manzana y lote (data/cofopri/<ubigeo>), separadas por coma")
 	plata := flag.Bool("plata", true, "suma las direcciones plata del GPS como anclas")
 	coherence := flag.Bool("gps-coherencia", false, "confirma las anclas de GPS que no son oro con la numeración de su calle")
+	plataTruth := flag.Bool("verdad-plata", false, "mide también contra las filas plata, apartándolas en su pliegue: más filas, con GPS menos preciso")
 	verbose := flag.Bool("v", false, "muestra el log de la construcción de cada snapshot")
 	flag.Parse()
 	if *rowsOut != "" && !strings.HasPrefix(filepath.ToSlash(filepath.Clean(*rowsOut)), "data/private/") {
@@ -76,13 +77,17 @@ func main() {
 		}
 	}
 	logOut := log.Writer()
-	run, err := accuracy.CrossValidate(env, base, rows, *truth, *folds, func(f int) {
+	methods := []string{"gps_entrega_oro"}
+	if *plataTruth {
+		methods = append(methods, "gps_entrega_plata")
+	}
+	run, err := accuracy.CrossValidateMethods(env, base, rows, *truth, *folds, func(f int) {
 		log.SetOutput(logOut)
 		log.Printf("pliegue %d de %d", f+1, *folds)
 		if !*verbose {
 			log.SetOutput(io.Discard)
 		}
-	})
+	}, methods...)
 	log.SetOutput(logOut)
 	if err != nil {
 		log.Fatal(err)

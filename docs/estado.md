@@ -480,3 +480,23 @@ Las dos coincidencias nuevas nunca dan AUTO_ACCEPT: aceptan con marca, como los 
 - El set de oro dev pierde tres casos, los tres de una misma calle de OSM escrita con una mayúscula en medio de la palabra por error: el normalizador la parte en dos y el resolver la encuentra igual por `JOINED`.
 - Quedan 1,454 sin calle. Lo que sigue ahí no sale del texto: hace falta que la calle esté en el mapa.
 - Lince, con sus rangos por cuadra (`-lotes data/rangos/150116`) y estos cambios: 83.3 % bien sin revisión y 98.5 % de acierto en lo que pasa sin revisión (65 de 66), AUTO_ACCEPT 26 de 26. El único error queda a 55 m, en una interpolación ancha. Siguen siendo 78 filas, pocas para certificar.
+
+### Lince: evidencia para certificar (2026-12-30)
+
+Medido sin la certificación, con las anclas de GPS por coherencia y los rangos por cuadra del Instituto Catastral (`-gps-coherencia -lotes data/rangos/150116`). Ninguna de las dos capas está en el snapshot publicado.
+
+| Medición | Lince | Miraflores (certificado) |
+|---|---:|---:|
+| Validación cruzada, GPS oro: filas | 78 | 612 |
+| Bien resuelto sin revisión | 83.3 % | 94.8 % |
+| Acierto de lo que pasa sin revisión | 98.5 % (65 de 66) | 99.8 % |
+| AUTO_ACCEPT | 26 de 26 | 99.8 % (501) |
+| Validación cruzada, oro y plata (`-verdad-plata`): filas | 436 | 2,485 |
+| Acierto de lo que pasa sin revisión, oro y plata | 94.0 % (369) | 88.4 % (2,253) |
+| Benchmark v2, holdout: MATCH correctos y equivocados | 306 y 10 | 1 equivocado en 483 casos |
+
+- **Contra el oro** falla una dirección de 66, a 55 m: una interpolación entre los dos extremos del rango de su cuadra. Todo lo demás acierta (55 de 55).
+- **Contra el oro y la plata** hay seis veces más filas, pero el GPS plata es menos preciso y cuenta como errores del servicio fallas de la verdad: en Miraflores las puertas del catastro, que contra el oro aciertan 100 %, contra la plata dan 85 %, con errores de kilómetros. Sirve para comparar distritos con la misma vara, no como acierto absoluto. Con esa vara Lince queda por encima de Miraflores.
+- De los 21 errores de Lince contra la plata, 11 están entre 51 m y 93 m (la cuadra correcta, fuera del umbral de 50 m) y 10 a más de 100 m.
+- **Benchmark v2 de Lince** (`data/private/benchmark_v2/lince_v2.json`, 78 referencias, 754 casos): en el holdout, 306 aciertos de 387 y 10 MATCH equivocados, que son las variantes de una sola dirección. En dev la dirección que falla es la misma de la validación cruzada, a 55 m.
+- Lince no llega a la vara con la que entró Miraflores. Sus errores medidos contra el oro son de cuadra correcta a poco más de 50 m, no de calle equivocada. Certificarlo pide además publicar el snapshot con las dos capas.

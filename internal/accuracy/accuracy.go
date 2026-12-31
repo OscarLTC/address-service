@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"addrsvc/internal/catalog"
@@ -173,17 +174,28 @@ func Fold(id string, k int) int { return int(crc32.ChecksumIEEE([]byte(id)) % ui
 // fuera de las zonas activas no cuentan. progress, si no es nil, recibe el pliegue
 // que empieza.
 func CrossValidate(env *Env, base snapbuild.Options, truth []golden.Row, truthName string, k int, progress func(fold int)) (*Run, error) {
+	return CrossValidateMethods(env, base, truth, truthName, k, progress, "gps_entrega_oro")
+}
+
+// CrossValidateMethods es CrossValidate con las filas de los métodos dados como
+// verdad. Con "gps_entrega_plata" hay más filas por distrito, pero su GPS es menos
+// preciso: parte de los errores que cuenta son de la verdad.
+func CrossValidateMethods(env *Env, base snapbuild.Options, truth []golden.Row, truthName string, k int, progress func(fold int), methods ...string) (*Run, error) {
 	if k < 2 {
 		return nil, fmt.Errorf("hacen falta al menos 2 pliegues")
 	}
+	use := map[string]bool{}
+	for _, m := range methods {
+		use[m] = true
+	}
 	var rows []golden.Row
 	for _, r := range truth {
-		if r.VerificationMethod == "gps_entrega_oro" && r.Lat != "" {
+		if use[r.VerificationMethod] && r.Lat != "" {
 			rows = append(rows, r)
 		}
 	}
 	if len(rows) == 0 {
-		return nil, fmt.Errorf("la verdad no tiene filas de GPS oro")
+		return nil, fmt.Errorf("la verdad no tiene filas de %s", strings.Join(methods, ", "))
 	}
 	run := &Run{When: time.Now(), Method: "cv" + strconv.Itoa(k), Truth: truthName,
 		Overall: Stats{Name: "Total"}, Districts: map[string]*Stats{}}
