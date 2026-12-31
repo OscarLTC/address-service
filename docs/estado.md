@@ -473,6 +473,31 @@ Mirando San Juan de Miraflores, donde muchos pueblos y sectores llevan una fecha
 - San Juan de Miraflores no se publicó: sigue en modo medición.
 - **Snapshot publicado `2026-12-31T143347Z`**, con los mismos datos que el anterior (`2026-12-31T063316Z`; lotes de Villa El Salvador y San Juan de Lurigancho): este cambio modifica cómo se guardan los nombres de los pueblos, y el binario nuevo necesita un archivo construido con él. En la partición test del GPS oro, igual que el anterior con su binario: AUTO_ACCEPT 242, Miraflores 95.9 % sin revisión y 100 % de acierto, Lince igual. Contra oro y plata, en los dos distritos con lotes: 301 de 765 ubicadas por lote, 86 % a 50 m.
 
+### Ate: por qué COFOPRI ubica poco, y el catastro urbano de COFOPRI (2026-12-31)
+
+**Lotes sin la letra de la manzana.** En la capa de formalización muchos lotes traen su pueblo y su número, pero no la letra de la manzana; sí traen el id de la manzana, y la letra está en la capa de manzanas del mismo servicio. `cofoprifetch` ahora la cruza. En Ate los lotes útiles pasan de 25,250 a 40,696 (15,446 completados). En los otros doce distritos el cruce casi no aporta (de 0 a 129 lotes).
+
+**Aun así Ate no se mueve:** 45 → 47 ubicadas de 359. Los lotes recuperados no están donde caen las entregas. De las 335 direcciones de manzana y lote de Ate con GPS oro o plata:
+
+| Qué tiene COFOPRI a 60 m del GPS | Direcciones |
+|---|---:|
+| Lotes con pueblo, manzana y número | 107 |
+| Solo lotes dibujados, sin ningún dato | 190 |
+| Nada | 38 |
+
+Los lotes sin datos (unos 27 mil en Ate) tampoco tienen datos en la capa de manzanas. Con esta fuente Ate no da más.
+
+**Catastro urbano de COFOPRI** (servicio `Catastro_PCDPI`, capas Lotes y Habilitaciones): lotes con la manzana y el lote que les da la municipalidad y el nombre de su habilitación urbana. `cofoprifetch -catastro -ubigeo <código>` lo guarda en `data/cofopri/<ubigeo>-catastro/lotes.json` con el mismo formato, así que entra por `-pueblos` sin cambios en el resolver. Solo se guardan el nombre de la habilitación, la manzana, el lote y el centro del lote.
+
+- **Cobertura en Lima:** con manzana municipal, Lurigancho 39,560 lotes, San Martín de Porres 16,532, Punta Hermosa 2,988, Puente Piedra 2,652, San Juan de Lurigancho 1,746, Chorrillos 730. En Ate hay 81,514 lotes y ninguno trae manzana.
+- **Lurigancho** (125 direcciones): con la formalización sola, 7 ubicadas; sumando el catastro, 30 (24 %), 93 % a 50 m y 100 % a 100 m.
+- **San Martín de Porres** (413 direcciones): ninguna ubicada. El catastro cubre el sur del distrito y las direcciones de manzana y lote están al norte.
+- Para leer sus nombres, el número de etapa dejó de ser parte del nombre del pueblo ("Los Olmos II Etapa" es Los Olmos, etapa 2).
+
+Trece distritos más el catastro de Lurigancho (`cmd/lotseval -callao`): 698 ubicadas de 2,726 (26 %), 82 % a 50 m y 88 % a 100 m. Sin el catastro, 675.
+
+**Publicado** en el snapshot `2026-12-31T151628Z`: a los lotes de Villa El Salvador y San Juan de Lurigancho (vueltos a descargar el 2026-12-31) se suman los de Lurigancho, formalización y catastro urbano. Contra el anterior (`2026-12-31T143347Z`), en la partición test del GPS oro: AUTO_ACCEPT igual (242), Miraflores igual (95.9 % sin revisión, 100 % de acierto), Lince y San Juan de Lurigancho iguales. Contra oro y plata, en los tres distritos con lotes: 332 de 890 direcciones de manzana y lote ubicadas por lote, 87 % a 50 m (antes 301 de 765). Lurigancho no es un distrito certificado: en el servicio sigue en revisión, con el punto del lote. El catastro urbano tampoco declara licencia.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

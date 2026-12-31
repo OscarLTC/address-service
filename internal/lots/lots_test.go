@@ -180,3 +180,19 @@ func TestNumbersAndDatesInNames(t *testing.T) {
 		t.Error("PhraseAnywhere: el nombre tras otro nombre")
 	}
 }
+
+func TestStageNumberIsNotPartOfTheName(t *testing.T) {
+	for name, want := range map[string]string{
+		"URBANIZACION LOS OLMOS DE MONTEVERDE I ETAPA":    "OLMOS MONTEVERDE",
+		"URBANIZACION LOS OLMOS DE MONTEVERDE VIII ETAPA": "OLMOS MONTEVERDE",
+		"LOS OLMOS 2DA ETAPA":                             "OLMOS",
+		"MONTEVERDE LTDA N° 367":                          "MONTEVERDE",
+	} {
+		if got := strings.Join(Main(name), " "); got != want {
+			t.Errorf("Main(%q) = %q, se esperaba %q", name, got, want)
+		}
+	}
+	if got := Quals(Words("URBANIZACION LOS OLMOS DE MONTEVERDE VIII ETAPA")); !reflect.DeepEqual(got, map[string][]string{"E": {"8"}}) {
+		t.Errorf("etapa: %v", got)
+	}
+}

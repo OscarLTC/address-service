@@ -10,9 +10,9 @@ Procedimientos de operación del servicio. Plano de datos: `cmd/resolver`. Plano
    # -gps-plata (por defecto) suma las direcciones plata como anclas, nunca como verificadas
    go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -catastro data/catastro/150122 \
      -gps data/private/golden_gps_v4.csv -gps-coherencia -db "$DATABASE_URL" \
-     -lotes data/rangos/150116 -pueblos data/cofopri/150142,data/cofopri/150132
+     -lotes data/rangos/150116 -pueblos data/cofopri/150142,data/cofopri/150132,data/cofopri/150118,data/cofopri/150118-catastro
    ```
-   `-pueblos` suma los lotes de COFOPRI de Villa El Salvador y San Juan de Lurigancho, los dos distritos donde se decidió publicarlos.
+   `-pueblos` suma los lotes de COFOPRI de Villa El Salvador, San Juan de Lurigancho y Lurigancho (este último, formalización y catastro urbano), los distritos donde se decidió publicarlos.
 2. Revisar el resultado antes de publicar. Comparar contra la versión anterior, por distrito, sobre la partición test del GPS de entrega:
    ```bash
    go run ./cmd/geoeval -snapshot data/snapshot/lima.snap -golden data/private/golden_gps_v3.csv -quality oro -split test      -html data/private/reportes/acierto_distritos.html
@@ -100,6 +100,8 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    Para medir las direcciones de manzana y lote con los lotes de COFOPRI (por ahora útiles en Villa El Salvador y San Juan de Lurigancho):
    ```bash
    go run ./cmd/cofoprifetch -ubigeo 150142
+   # catastro urbano de COFOPRI (manzana y lote municipal): queda en data/cofopri/150118-catastro
+   go run ./cmd/cofoprifetch -catastro -ubigeo 150118
    go run ./cmd/accuracy ... -pueblos data/cofopri/150142,data/cofopri/150132
    ```
    `accuracy` solo mide filas oro, y casi no hay de manzana y lote. La ruta de lotes se mide aparte, contra el GPS oro y plata:
@@ -107,7 +109,7 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    go run ./cmd/snapshotbuild -out data/snapshot/diag_pueblos.snap -pueblos data/cofopri/150142,data/cofopri/150132
    go run ./cmd/lotseval -snapshot data/snapshot/diag_pueblos.snap -lejos data/private/lotes_lejos.csv -sin-ubicar data/private/lotes_sin_ubicar.csv
    ```
-   El snapshot publicado lleva `-pueblos` solo con Villa El Salvador; los demás distritos siguen en medición.
+   El snapshot publicado lleva `-pueblos` con Villa El Salvador, San Juan de Lurigancho y Lurigancho (con su catastro urbano); los demás distritos siguen en medición.
 
    Barranco y el Cercado se miden igual, con los datos del Instituto Catastral de Lima (`cmd/accuracy` también acepta `-lotes`):
    ```bash
