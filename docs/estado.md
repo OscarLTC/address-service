@@ -525,6 +525,33 @@ Hace más daño que bien. Las causas, vistas en los casos:
 
 El código de la prueba no se dejó en el repositorio. Si se retoma, lo aprovechable sería usar el nombre de COFOPRI como alias de la calle de OSM que pasa por el mismo sitio con una letra de diferencia, no como calle nueva; esas direcciones ya encuentran su calle hoy, con menos puntaje.
 
+### Manzana y lote en doce distritos que las reglas no vieron (2026-12-31)
+
+Se bajaron los lotes de COFOPRI de los distritos que faltaban con más direcciones de manzana y lote y se midieron tal cual, sin mirar antes sus errores ni ajustar nada con ellos (salvo San Martín de Porres, de donde salió un arreglo: "Pro" es parte del nombre de un pueblo, menos en "pro vivienda"). Es la cifra más limpia que hay para un distrito nuevo:
+
+| Distrito | Direcciones | Ubicadas por lote | A 50 m o menos | A 100 m o menos |
+|---|---:|---:|---:|---:|
+| San Martín de Porres (con su catastro urbano) | 413 | 34 (8 %) | 71 % | 82 % |
+| Santiago de Surco | 94 | 19 (20 %) | 74 % | 89 % |
+| Villa María del Triunfo | 49 | 18 (37 %) | 78 % | 89 % |
+| Rímac | 43 | 17 (40 %) | 65 % | 76 % |
+| El Agustino | 45 | 14 (31 %) | 79 % | 93 % |
+| Independencia | 21 | 10 (48 %) | 70 % | 90 % |
+| Lurín | 40 | 10 (25 %) | 60 % | 80 % |
+| La Molina | 55 | 5 (9 %) | 80 % | 100 % |
+| Chaclacayo | 30 | 4 (13 %) | 50 % | 100 % |
+| Punta Hermosa | 8 | 3 (38 %) | 67 % | 100 % |
+| Bellavista (zona apagada) | 24 | 2 (8 %) | 100 % | 100 % |
+| Pachacámac | 18 | 0 | — | — |
+| **Total** | 840 | 136 (16 %) | 71 % | 87 % |
+
+Por el nombre del pueblo: 66 % a 50 m (65). Por la calle: 74 % (65). Por nombre parcial sobre un par único: 6 de 6.
+
+- **Lectura:** en distritos nuevos la ruta de lotes acierta 71 % a 50 m, no el 82 % de los trece distritos con que se ajustaron las reglas; a 100 m la diferencia casi desaparece (87 % y 88 %). Ese 82 % está inflado por el ajuste.
+- **San Martín de Porres**, el distrito con más direcciones de manzana y lote sin capa, sigue sin salida: 266 de 413 caen donde COFOPRI no tiene lotes.
+- Ninguno de estos distritos se publicó. Los trece de referencia, más el catastro de Lurigancho, quedan en 697 ubicadas de 2,726 con 82 % a 50 m tras el arreglo de "Pro" (antes 698).
+- El snapshot publicado no cambia: reconstruido con este código da las mismas cifras que `2026-12-31T151628Z`.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

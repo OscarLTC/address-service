@@ -196,3 +196,16 @@ func TestStageNumberIsNotPartOfTheName(t *testing.T) {
 		t.Errorf("etapa: %v", got)
 	}
 }
+
+func TestProIsAName(t *testing.T) {
+	for name, want := range map[string]string{
+		"AH  LOS OLMOS DE PRO SECT C":           "OLMOS PRO",
+		"ASOC PRO-VIVIENDA  MONTEVERDE":         "MONTEVERDE",
+		"ASOC PRO VIVIENDA  MONTEVERDE":         "MONTEVERDE",
+		"ASOC PRO COMPRA DE TERRENOS MONTEALTO": "TERRENOS MONTEALTO",
+	} {
+		if got := strings.Join(Main(name), " "); got != want {
+			t.Errorf("Main(%q) = %q, se esperaba %q", name, got, want)
+		}
+	}
+}

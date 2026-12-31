@@ -15,7 +15,7 @@ import (
 // generic son las palabras que no distinguen a un pueblo de otro.
 // "PUEBLO JOVEN" se quita como par (rePuebloJoven): "Pueblo Libre" es un nombre.
 var generic = wordSet("DE DEL LA LAS LOS EL Y EN A AAHH AA HH AH ASENTAMIENTO HUMANO PJ PJV PPJJ " +
-	"ASOCIACION ASOC VIVIENDA VIV PRO URBANIZACION URB COOPERATIVA COOP PROGRAMA PROG AGRUPACION FAMILIAR AGRUP FAM " +
+	"ASOCIACION ASOC VIVIENDA VIV URBANIZACION URB COOPERATIVA COOP PROGRAMA PROG AGRUPACION FAMILIAR AGRUP FAM " +
 	"SECT SECTOR ZONA ETAPA GRUPO BARRIO RESIDENCIAL MZ LT LOTE MANZANA CENTRO POBLADO CP UPIS PROY PROYECTO INTEGRAL " +
 	"ESPECIAL AMPLIACION AMP AREA PARCELA REMANENTE FRACCION LTDA CIUDAD UCV " +
 	"N NRO EX FUNDO POPULAR PROP PROPIETARIOS POBLADORES POSES POSESION INFORMAL CONJ CONJUNTO HABITACIONAL PLAN INT")
@@ -73,6 +73,7 @@ var (
 	rePlan        = regexp.MustCompile(`^PLAN INT(?:EGRAL)? .*?\b(?:PJV|AH|ASOC|COOP|URB|AGRUP) +(.+)$`)
 	rePlanEnd     = regexp.MustCompile(`^PLAN INT(?:EGRAL)? .*?\b(?:PJV|AH|ASOC|COOP|URB|AGRUP) `)
 	reStageNumber = regexp.MustCompile(` (?:[IVX]{1,4}|\d{1,2}(?:RA|ERA|DA|TA|MA|VA|NA)?) *$`)
+	reProHousing  = regexp.MustCompile(`\bPRO[ -]+(?:VIVIENDA|VIV|COMPRA|COMPRADORES)\b`)
 	reNamedSector = regexp.MustCompile(`\bSECT(?:OR)?[ -]+((?:\d{1,2} DE )?[A-Z][A-Z ]+)`)
 	reSectorEnd   = regexp.MustCompile(`\b(?:SECT|SECTOR|GRUPO|ETAPA|BARRIO|PARCELA)\b`)
 	reHasDigit    = regexp.MustCompile(`\d`)
@@ -102,6 +103,7 @@ func wordSet(s string) map[string]bool {
 // Break siguen separadas.
 func Words(s string) []string {
 	s = rePuebloJoven.ReplaceAllString(strings.ToUpper(s), " PJ ")
+	s = reProHousing.ReplaceAllString(s, " VIV ")
 	s = reGlued.ReplaceAllString(s, "$1 $2 ")
 	s = reGlued.ReplaceAllString(s, "$1 $2 ")
 	s = reSplitOrdinal.ReplaceAllString(s, "$1$2")
@@ -188,6 +190,8 @@ func Main(name string) []string {
 	first, _, _ := strings.Cut(strings.ToUpper(name), "\n")
 	first = reParens.ReplaceAllString(first, " ")
 	first = reInitials.ReplaceAllString(first, " ")
+	// "PRO VIVIENDA" no es nombre; "Los Olmos de Pro" sí.
+	first = reProHousing.ReplaceAllString(first, " ")
 	if loc := rePlanEnd.FindStringIndex(first); loc != nil {
 		first = first[:strings.LastIndex(first[:loc[1]-1], " ")]
 	}
