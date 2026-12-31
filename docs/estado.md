@@ -553,6 +553,37 @@ Por el nombre del pueblo: 66 % a 50 m (65). Por la calle: 74 % (65). Por nombre 
 - Ninguno de estos distritos se publicó. Los trece de referencia, más el catastro de Lurigancho, quedan en 697 ubicadas de 2,726 con 82 % a 50 m tras el arreglo de "Pro" (antes 698).
 - El snapshot publicado no cambia: reconstruido con este código da las mismas cifras que `2026-12-31T151628Z`.
 
+### Verdad v5: entregas hasta el 2026-12-31 (2026-12-31)
+
+Se exportaron las entregas del 2026-12-12 al 2026-12-31 para juntar más filas oro de Lince. No las hay: de 3,812 entregas nuevas, 3,321 son de Miraflores y una de Lince. Desde diciembre la operación con GPS es casi solo Miraflores.
+
+Verdad nueva y vigente: `data/private/golden_gps_v5.csv` (76,670 entregas, generada con el normalizador actual). Contra la v4:
+
+| | v4 | v5 |
+|---|---:|---:|
+| Filas oro | 2,063 | 2,226 |
+| Filas oro de Miraflores | 612 | 729 |
+| Filas oro de Lince | 78 | 80 |
+
+Validación cruzada, sin certificación:
+
+| | Filas | Bien sin revisión | Acierto sin revisión | Acierto AUTO_ACCEPT |
+|---|---:|---:|---:|---:|
+| Total, v4 | 2,019 | 68.4 % | 90.3 % | 98.1 % (799) |
+| Total, v5 | 2,180 | 69.4 % | 90.8 % | 98.7 % (873) |
+| Miraflores, v4 | 612 | 94.8 % | 99.8 % | 99.8 % (501) |
+| Miraflores, v5 | 729 | 94.7 % | 99.9 % | 99.8 % (595) |
+| Lince, v4 | 78 | 76.9 % | 92.3 % | 100 % (22) |
+| Lince, v5 | 80 | 75.0 % | 90.9 % | 100 % (18) |
+
+**Publicado** el snapshot `2026-12-31T161008Z`, construido con la v5 (mismas capas que el anterior). Comparado con el anterior (`2026-12-31T151628Z`) sobre la partición test de la v5:
+
+- Al regenerar la verdad con el normalizador actual, algunas direcciones cambiaron de partición: 12 filas oro que hoy son de prueba estaban dentro del snapshot anterior. Con ellas el anterior parece mejor (AUTO_ACCEPT 293 contra 271); es una fuga, no una pérdida.
+- Sin las filas que el anterior ya conocía: aceptadas sin revisión 486 y 485 de las mismas filas, AUTO_ACCEPT 271 → 264 con el acierto a 50 m de 98.5 % → 98.9 %, Miraflores igual (223 filas, 96.4 % sin revisión, 100 % de acierto), Lince igual (84.6 % sin revisión).
+- La ruta de lotes no cambia: 332 de 892, 87 % a 50 m.
+
+**Lince:** certificarlo juntando más oro no es viable mientras no haya entregas ahí. Queda con 80 filas.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

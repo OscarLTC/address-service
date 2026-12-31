@@ -9,13 +9,13 @@ Procedimientos de operación del servicio. Plano de datos: `cmd/resolver`. Plano
    go run ./cmd/catastrofetch -out data/catastro/150122   # solo si hace falta actualizarla
    # -gps-plata (por defecto) suma las direcciones plata como anclas, nunca como verificadas
    go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -catastro data/catastro/150122 \
-     -gps data/private/golden_gps_v4.csv -gps-coherencia -db "$DATABASE_URL" \
+     -gps data/private/golden_gps_v5.csv -gps-coherencia -db "$DATABASE_URL" \
      -lotes data/rangos/150116 -pueblos data/cofopri/150142,data/cofopri/150132,data/cofopri/150118,data/cofopri/150118-catastro
    ```
    `-pueblos` suma los lotes de COFOPRI de Villa El Salvador, San Juan de Lurigancho y Lurigancho (este último, formalización y catastro urbano), los distritos donde se decidió publicarlos.
 2. Revisar el resultado antes de publicar. Comparar contra la versión anterior, por distrito, sobre la partición test del GPS de entrega:
    ```bash
-   go run ./cmd/geoeval -snapshot data/snapshot/lima.snap -golden data/private/golden_gps_v3.csv -quality oro -split test      -html data/private/reportes/acierto_distritos.html
+   go run ./cmd/geoeval -snapshot data/snapshot/lima.snap -golden data/private/golden_gps_v5.csv -quality oro -split test -html data/private/reportes/acierto_distritos.html
    ```
    No publicar si sube el error en AUTO_ACCEPT, si baja el acierto del distrito en foco o si baja mucho el número de calles o anclas. El reporte HTML muestra el mapa de acierto por distrito; solo lleva cifras agregadas.
 3. Cargar la misma versión en la base, para que el admin y la base coincidan:
@@ -81,9 +81,9 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
 
    Para medir las anclas de GPS confirmadas por la numeración de su calle, la verdad debe traer las candidatas (`gpsimport` las guarda por defecto) y se agrega `-gps-coherencia`:
    ```bash
-   go run ./cmd/gpsimport -in data/private/emsd_gps_all.csv -out data/private/golden_gps_v4.csv
-   go run ./cmd/accuracy -truth data/private/golden_gps_v4.csv -catastro data/catastro/150122 -gps-coherencia
-   go run ./cmd/benchmark ... -truth data/private/golden_gps_v4.csv -gps-coherencia
+   go run ./cmd/gpsimport -in data/private/emsd_gps_all_v5.csv -out data/private/golden_gps_v5.csv
+   go run ./cmd/accuracy -truth data/private/golden_gps_v5.csv -catastro data/catastro/150122 -gps-coherencia
+   go run ./cmd/benchmark ... -truth data/private/golden_gps_v5.csv -gps-coherencia
    ```
    Con `-verdad-plata`, `accuracy` mide también contra las filas plata, apartándolas en su pliegue. Da más filas por distrito, pero su GPS es menos preciso y parte de los errores son de la verdad: sirve para comparar un distrito con Miraflores, no como acierto absoluto.
 
@@ -92,7 +92,7 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    Lo que la numeración no confirma va a la cola de puertas del admin (migración 0008), donde un operador lo confirma o lo rechaza mirando la calle:
    ```bash
    psql "$DATABASE_URL" -f migrations/0008_cola_de_puertas.sql   # una vez
-   go run ./cmd/snapshotbuild -out data/snapshot/diag_cola.snap -gps data/private/golden_gps_v4.csv -gps-coherencia \
+   go run ./cmd/snapshotbuild -out data/snapshot/diag_cola.snap -gps data/private/golden_gps_v5.csv -gps-coherencia \
      -catastro data/catastro/150122 -db "$DATABASE_URL" -cola-puertas data/private/cola_puertas.csv
    ```
    El archivo se carga en el admin, en **Puertas de GPS → Cargar cola** (revisor o administrador). Reemplaza las puertas pendientes de los distritos que trae y no vuelve a preguntar por las ya decididas. Hay que construirlo con las mismas capas que el snapshot publicado: una capa de más ubica números que el publicado no tendrá. Las decisiones se aplican solas en cualquier snapshot construido con `-db` y `-gps`: la puerta confirmada entra como `GPS_ENTREGA_CONFIRMADO` y la rechazada no entra. Como la decisión vale para la fila de GPS de esa puerta, la medición sigue apartando esa fila en su partición o en su pliegue.

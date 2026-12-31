@@ -39,7 +39,7 @@ type missed struct{ sameLot, otherLots, none int }
 const nearRadius = 60.0
 
 func main() {
-	truth := flag.String("truth", "data/private/golden_gps_v4.csv", "verdad de GPS de entrega (cmd/gpsimport)")
+	truth := flag.String("truth", "data/private/golden_gps_v5.csv", "verdad de GPS de entrega (cmd/gpsimport)")
 	snapPath := flag.String("snapshot", "data/snapshot/diag_pueblos.snap", "snapshot construido con -pueblos")
 	dataDir := flag.String("data", "data", "directorio de datos")
 	callao := flag.Bool("callao", false, "medir también el Callao, que el servicio tiene apagado")

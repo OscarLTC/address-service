@@ -44,7 +44,7 @@ type candidate struct {
 }
 
 func main() {
-	truth := flag.String("truth", "data/private/golden_gps_v4.csv", "verdad de GPS de entrega (cmd/gpsimport)")
+	truth := flag.String("truth", "data/private/golden_gps_v5.csv", "verdad de GPS de entrega (cmd/gpsimport)")
 	snapPath := flag.String("snapshot", "data/snapshot/lima.snap", "snapshot del resolver")
 	dataDir := flag.String("data", "data", "directorio de datos")
 	out := flag.String("out", "", "CSV con los candidatos, para revisar (solo dentro de data/private/)")
