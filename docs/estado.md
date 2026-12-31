@@ -430,6 +430,28 @@ Por la calle: 103 direcciones, 82 % a 50 m y 87 % a 100 m.
 - `lotseval` ahora desglosa las no ubicadas según lo que la capa tiene a 60 m del GPS (ese lote, otros lotes o nada) y, con `-sin-ubicar`, lista en un archivo privado las que sí tienen su lote en la capa. Tras este cambio quedan 536 con su lote en la capa y sin reconocer, 419 con otros lotes y 1,143 sin lotes.
 - **Publicado** en el snapshot `2026-12-31T063316Z`: lleva los lotes de Villa El Salvador y, desde esta versión, los de San Juan de Lurigancho. Contra el anterior (`2026-12-31T060229Z`), en la partición test del GPS oro: AUTO_ACCEPT igual (242), Miraflores igual (95.9 % sin revisión, 100 % de acierto), Lince igual; San Juan de Lurigancho (34 filas) pasa de 32.4 % a 38.2 % sin revisión y de 45.5 % a 53.8 % de acierto. Contra oro y plata, 169 de sus 545 direcciones de manzana y lote se ubican por lote, 87 % a 50 m. No es un distrito certificado: en el servicio siguen en revisión, con el punto del lote.
 
+### Manzana y lote: par único en el distrito con respaldo del texto (2026-12-31)
+
+Mirando el Callao salieron dos reglas más, que solo entran cuando ni el nombre del pueblo ni la calle ubican la dirección. Las dos piden que el par de manzana y lote exista en un solo lugar del distrito y algo más en el texto:
+
+- `LOT_BY_UNIQUE_BLOCK`: la manzana tiene código propio (letra y número, o dos o tres cifras) y el sector o el grupo del texto es el del pueblo de ese lote.
+- `LOT_BY_PARTIAL_NAME`: el texto trae, escrita como un nombre, una parte del nombre del pueblo de ese lote.
+
+Contra el GPS oro y plata, trece distritos (`cmd/lotseval -callao`):
+
+| | Antes | Ahora |
+|---|---:|---:|
+| Ubicadas por lote (de 2,726) | 628 (23 %) | 657 (24 %) |
+| A 50 m o menos | 82 % | 82 % |
+| A 100 m o menos | 88 % | 88 % |
+| Callao, ubicadas | 74 (24 %), 81 % a 50 m | 85 (28 %), 84 % |
+
+Por la manzana única: 13 direcciones, 92 % a 50 m. Por el nombre parcial: 16, 88 %.
+
+- **Sin el respaldo no sirven:** la manzana de código propio y única en el distrito, sola, ubica 209 con 46 % a 50 m (69 % si el código es numérico). En el Callao sola sí acertaba (81 %), pero no se generaliza: el lote suele estar donde la capa no llega.
+- **Lo que queda en el Callao:** 56 direcciones con su lote en la capa y sin reconocer (nombres de pueblo dichos a medias sobre pares que se repiten), 47 con otros lotes y 120 sin lotes. De sus errores a más de 100 m, la mitad son una urbanización formal que se llama igual que un asentamiento de la capa; la regla que los separaba ya se midió y se descartó.
+- El Callao sigue apagado en el servicio (`data/config/zones.json`), así que sus lotes no se publican: no cambiarían ninguna respuesta.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

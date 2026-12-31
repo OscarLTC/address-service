@@ -9,3 +9,11 @@ func TestDistinctiveStreetName(t *testing.T) {
 		}
 	}
 }
+
+func TestCodedBlock(t *testing.T) {
+	for code, want := range map[string]bool{"G45": true, "163A": true, "21": true, "LL7": true, "A": false, "7": false, "A1B": false} {
+		if got := reCodedBlock.MatchString(code); got != want {
+			t.Errorf("reCodedBlock(%q) = %v, se esperaba %v", code, got, want)
+		}
+	}
+}

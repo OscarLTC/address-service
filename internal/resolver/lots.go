@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -19,6 +20,9 @@ import (
 // docs/estado.md, 2026-12-31): por sector y grupo, 88 % a 50 m o menos (121); por el
 // nombre del pueblo, 80 % (386). Por un par único en el distrito, sin pueblo, 67 %:
 // no se usa.
+
+// reCodedBlock es una manzana con código propio: letra y número, o dos o tres cifras.
+var reCodedBlock = regexp.MustCompile(`^[A-Z]{1,2}\d{1,3}$|^\d{2,3}[A-Z]?$`)
 
 const (
 	// lotSpread es la mayor distancia entre los lotes que cumplen con el texto para
@@ -190,6 +194,39 @@ func (r *Resolver) locateLot(ubigeo string, c normalizer.Components) (geo.Point,
 		// Sin pueblo en el texto: la calle dice cuál de los lotes con esa manzana y
 		// ese lote es, si solo uno queda junto a ella.
 		pick, how = r.lotsByStreet(ubigeo, c, cands), "LOT_BY_STREET"
+	}
+	if (len(pick) == 0 || how == "LOT_BY_STREET" && spread(pick) > lotSpread) && len(named) == 0 && reCodedBlock.MatchString(lots.Code(c.Block)) {
+		// Manzana con código propio ("G45", "163A") que solo existe en un lugar del
+		// distrito, y el sector o el grupo del texto es el de su pueblo. Sin ese
+		// respaldo acierta el 46 %: el lote suele estar donde la capa no llega.
+		pick, how = nil, "LOT_BY_UNIQUE_BLOCK"
+		for _, l := range cands {
+			if !lots.AgreeShared(quals, settlement(l).Quals) {
+				pick = nil
+				break
+			}
+			pick = append(pick, l)
+		}
+	}
+	if len(pick) == 0 && len(named) == 0 && spread(cands) <= lotSpread {
+		// Par único en el distrito y una parte del nombre de su pueblo en el texto
+		// ("Los Olmos" por "Los Olmos de Monteverde"). Sin exigir el par único, el
+		// nombre parcial acierta la mitad.
+		for _, l := range cands {
+			st := settlement(l)
+			if st.Implicit || lots.Conflict(quals, st.Quals) {
+				continue
+			}
+			for _, n := range lots.Names(st.Main, st.Alt) {
+				for a := range n {
+					for b := a + 1; b <= len(n); b++ {
+						if ix.weightOf(n[a:b]) >= lotMinWeight && lots.Phrase(n[a:b], text) {
+							pick, how = cands, "LOT_BY_PARTIAL_NAME"
+						}
+					}
+				}
+			}
+		}
 	}
 	if len(pick) == 0 || spread(pick) > lotSpread {
 		return geo.Point{}, nil, "", false
