@@ -220,7 +220,10 @@ func (r *Resolver) locateLot(ubigeo string, c normalizer.Components) (geo.Point,
 			for _, n := range lots.Names(st.Main, st.Alt) {
 				for a := range n {
 					for b := a + 1; b <= len(n); b++ {
-						if ix.weightOf(n[a:b]) >= lotMinWeight && lots.Phrase(n[a:b], text) {
+						if ix.weightOf(n[a:b]) < lotMinWeight {
+							continue
+						}
+						if lots.Phrase(n[a:b], text) || b-a == len(n) && len(n) >= 2 && lots.PhraseAnywhere(n, text) {
 							pick, how = cands, "LOT_BY_PARTIAL_NAME"
 						}
 					}

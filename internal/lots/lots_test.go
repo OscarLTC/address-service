@@ -159,3 +159,24 @@ func TestGluedMarksAndGroups(t *testing.T) {
 		t.Error("BlockGroup: la letra de la manzana es el grupo")
 	}
 }
+
+func TestNumbersAndDatesInNames(t *testing.T) {
+	if got := strings.Join(Main("ASOC VIV  MAGISTERIAL SEIS DE JULIO"), " "); got != "MAGISTERIAL 6 JULIO" {
+		t.Errorf("número con letras: %q", got)
+	}
+	if !Phrase(Main("AH  LOS OLMOS II"), Words("LOS OLMOS 2")) {
+		t.Error("romanos: Los Olmos II es Los Olmos 2")
+	}
+	// "Sector 12 de Noviembre" es un nombre, no el sector 12.
+	if got := Quals(Words("PJV  MONTEVERDE ALTO SECT 12 DE NOVIEMBRE")); len(got) != 0 {
+		t.Errorf("sector con fecha: %v", got)
+	}
+	alt := Alt("PJV  MONTEVERDE ALTO SECT 12 DE NOVIEMBRE")
+	if len(alt) != 1 || strings.Join(alt[0], " ") != "12 NOVIEMBRE" {
+		t.Errorf("Alt de sector con fecha: %v", alt)
+	}
+	text := Words("SECTOR LOS OLMOS MONTEVERDE ALTO")
+	if Phrase([]string{"MONTEVERDE", "ALTO"}, text) || !PhraseAnywhere([]string{"MONTEVERDE", "ALTO"}, text) {
+		t.Error("PhraseAnywhere: el nombre tras otro nombre")
+	}
+}

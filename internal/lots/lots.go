@@ -18,7 +18,7 @@ var generic = wordSet("DE DEL LA LAS LOS EL Y EN A AAHH AA HH AH ASENTAMIENTO HU
 	"ASOCIACION ASOC VIVIENDA VIV PRO URBANIZACION URB COOPERATIVA COOP PROGRAMA PROG AGRUPACION FAMILIAR AGRUP FAM " +
 	"SECT SECTOR ZONA ETAPA GRUPO BARRIO RESIDENCIAL MZ LT LOTE MANZANA CENTRO POBLADO CP UPIS PROY PROYECTO INTEGRAL " +
 	"ESPECIAL AMPLIACION AMP AREA PARCELA REMANENTE FRACCION LTDA CIUDAD UCV " +
-	"EX FUNDO POPULAR PROP PROPIETARIOS POSES POSESION INFORMAL CONJ CONJUNTO HABITACIONAL PLAN INT")
+	"EX FUNDO POPULAR PROP PROPIETARIOS POBLADORES POSES POSESION INFORMAL CONJ CONJUNTO HABITACIONAL PLAN INT")
 
 var abbreviation = map[string]string{"MRCAL": "MARISCAL", "STA": "SANTA", "STO": "SANTO", "SR": "SENOR", "1RO": "1", "MUNI": "MUNICIPAL",
 	"PROYS": "PROYECTOS", "ESPES": "ESPECIALES"}
@@ -45,6 +45,14 @@ func init() {
 	}
 }
 
+// numeral traduce los números escritos con letras o en romanos de un nombre ("SEIS
+// DE JULIO", "LOS OLMOS II"). "I", "V" y "X" solos se quedan: también son letras.
+var numeral = map[string]string{"UNO": "1", "DOS": "2", "TRES": "3", "CUATRO": "4", "CINCO": "5", "SEIS": "6",
+	"SIETE": "7", "OCHO": "8", "NUEVE": "9", "DIEZ": "10", "II": "2", "III": "3", "IV": "4", "VI": "6", "VII": "7",
+	"VIII": "8", "IX": "9"}
+
+var month = wordSet("ENERO FEBRERO MARZO ABRIL MAYO JUNIO JULIO AGOSTO SETIEMBRE SEPTIEMBRE OCTUBRE NOVIEMBRE DICIEMBRE")
+
 // kinds son las palabras que anuncian una subdivisión del pueblo y la letra con que
 // se guarda: S sector, G grupo, E etapa, Z zona, B barrio.
 var kinds = map[string]string{"ETAPA": "E", "GRUPO": "G", "GR": "G", "GRP": "G", "GP": "G", "GPO": "G",
@@ -64,7 +72,7 @@ var (
 	reInitials    = regexp.MustCompile(`\b(?:[A-Z]\.){2,}`)
 	rePlan        = regexp.MustCompile(`^PLAN INT(?:EGRAL)? .*?\b(?:PJV|AH|ASOC|COOP|URB|AGRUP) +(.+)$`)
 	rePlanEnd     = regexp.MustCompile(`^PLAN INT(?:EGRAL)? .*?\b(?:PJV|AH|ASOC|COOP|URB|AGRUP) `)
-	reNamedSector = regexp.MustCompile(`\bSECT(?:OR)?[ -]+([A-Z][A-Z ]+)`)
+	reNamedSector = regexp.MustCompile(`\bSECT(?:OR)?[ -]+((?:\d{1,2} DE )?[A-Z][A-Z ]+)`)
 	reSectorEnd   = regexp.MustCompile(`\b(?:SECT|SECTOR|GRUPO|ETAPA|BARRIO|PARCELA)\b`)
 	reHasDigit    = regexp.MustCompile(`\d`)
 
@@ -115,6 +123,9 @@ func words(s string) []string {
 		if a, ok := abbreviation[w]; ok {
 			w = a
 		}
+		if n, ok := numeral[w]; ok {
+			w = n
+		}
 		// "PRIMERO DE ABRIL" y "1ro de abril" son el mismo nombre.
 		if n, ok := ordinal[w]; ok && len(w) >= 4 {
 			w = n
@@ -154,6 +165,9 @@ func Quals(words []string) map[string][]string {
 		for _, j := range []int{i + 1, i - 1} {
 			if j < 0 || j >= len(words) || kinds[words[j]] != "" {
 				continue
+			}
+			if j == i+1 && j+2 < len(words) && words[j+1] == "DE" && month[words[j+2]] {
+				break // "Sector 12 de Noviembre" es un nombre, no el sector 12
 			}
 			if v := value(words[j]); v != "" {
 				if !contains(out[k], v) {
@@ -216,7 +230,7 @@ func Alt(name string) [][]string {
 		}
 	}
 	for _, m := range reNamedSector.FindAllStringSubmatch(reParens.ReplaceAllString(up, " "), -1) {
-		if w := Words(m[1]); len(w) > 0 && value(w[0]) == "" {
+		if w := Words(m[1]); len(w) > 0 && (value(w[0]) == "" || len(w) > 2 && w[1] == "DE" && month[w[2]]) {
 			add(reSectorEnd.Split(m[1], 2)[0])
 		}
 	}
@@ -268,7 +282,13 @@ func cut(word string, text []string, i int) bool {
 // nombre: empieza al inicio de una parte o después de una marca de pueblo ("AH Los
 // Ángeles", no "Cerro Los Ángeles" ni "colegio Ricardo Palma") y sus palabras siguen
 // en orden, con solo artículos y preposiciones en medio.
-func Phrase(main, text []string) bool {
+func Phrase(main, text []string) bool { return phrase(main, text, false) }
+
+// PhraseAnywhere es Phrase sin exigir el lugar: el nombre puede venir tras otro
+// ("Sector Los Olmos Monteverde Alto"). Solo vale con otro respaldo.
+func PhraseAnywhere(main, text []string) bool { return phrase(main, text, true) }
+
+func phrase(main, text []string, anywhere bool) bool {
 	for i, t := range text {
 		if !same(main[0], t) && !(len(main) == 1 && cut(main[0], text, i)) {
 			continue
@@ -281,7 +301,7 @@ func Phrase(main, text []string) bool {
 		if j >= 1 && kinds[text[j-1]] != "" && value(text[j]) != "" {
 			j -= 2
 		}
-		if j >= 0 && text[j] != Break && !generic[text[j]] {
+		if !anywhere && j >= 0 && text[j] != Break && !generic[text[j]] {
 			continue
 		}
 		k, ok := i+1, true

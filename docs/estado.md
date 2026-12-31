@@ -452,6 +452,27 @@ Por la manzana única: 13 direcciones, 92 % a 50 m. Por el nombre parcial: 16, 8
 - **Lo que queda en el Callao:** 56 direcciones con su lote en la capa y sin reconocer (nombres de pueblo dichos a medias sobre pares que se repiten), 47 con otros lotes y 120 sin lotes. De sus errores a más de 100 m, la mitad son una urbanización formal que se llama igual que un asentamiento de la capa; la regla que los separaba ya se midió y se descartó.
 - El Callao sigue apagado en el servicio (`data/config/zones.json`), así que sus lotes no se publican: no cambiarían ninguna respuesta.
 
+### Manzana y lote: nombres con números y fechas (2026-12-31)
+
+Mirando San Juan de Miraflores, donde muchos pueblos y sectores llevan una fecha por nombre:
+
+- "Seis de Julio" y "6 de Julio", "Los Olmos II" y "Los Olmos 2" son el mismo nombre.
+- "Sector 12 de Noviembre" es un sector con nombre propio, no el sector 12: entra como otro nombre del pueblo y deja de leerse como subdivisión.
+- "Pobladores" ya no cuenta como parte del nombre.
+- En la regla del par único en el distrito (`LOT_BY_PARTIAL_NAME`) también vale el nombre completo del pueblo en cualquier lugar del texto ("Sector Los Olmos Monteverde Alto").
+
+| | Antes | Ahora |
+|---|---:|---:|
+| Ubicadas por lote (de 2,726, trece distritos) | 657 (24 %) | 673 (25 %) |
+| A 50 m o menos | 82 % | 82 % |
+| A 100 m o menos | 88 % | 88 % |
+| San Juan de Miraflores, ubicadas (de 184) | 73 (40 %), 67 % a 50 m | 82 (45 %), 70 % |
+
+- **San Juan de Miraflores acierta menos a 50 m que los demás** (70 %, contra 82 % del total), pero a 100 m da 85 %. No es un desfase de la capa: la mediana de la diferencia entre el lote y el GPS es de 7 m al este y 8 m al norte, como en los otros distritos. Es más dispersión (el cuartil alto de la distancia es 49 m; en San Juan de Lurigancho y Villa El Salvador, 27 y 28 m).
+- **Lo que queda ahí:** el pueblo más grande del distrito viene en la capa como uno solo, y las direcciones nombran sectores suyos que la capa no separa; tres errores de más de 2 km son de un mismo asentamiento.
+- San Juan de Miraflores no se publicó: sigue en modo medición.
+- **Snapshot publicado `2026-12-31T143347Z`**, con los mismos datos que el anterior (`2026-12-31T063316Z`; lotes de Villa El Salvador y San Juan de Lurigancho): este cambio modifica cómo se guardan los nombres de los pueblos, y el binario nuevo necesita un archivo construido con él. En la partición test del GPS oro, igual que el anterior con su binario: AUTO_ACCEPT 242, Miraflores 95.9 % sin revisión y 100 % de acierto, Lince igual. Contra oro y plata, en los dos distritos con lotes: 301 de 765 ubicadas por lote, 86 % a 50 m.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.
