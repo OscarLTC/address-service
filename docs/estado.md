@@ -246,7 +246,7 @@ Benchmark v2 con la certificación activa (MATCH correctos; ninguno equivocado f
 - El acierto global mejora poco porque el error que queda no es de puertas conocidas: fuera de Miraflores, la interpolación del modelo de cuadras acierta el 65 % (190 direcciones) y es la mayor fuente de error. Eso solo se arregla con más puertas.
 - Lo que sí cambia es cuánto se acepta sin revisión fuera de Miraflores sin sumar errores.
 - 10,654 direcciones con GPS no entran porque su calle no se encuentra en el snapshot, y 9,324 porque son de manzana y lote o no traen número. Son las dos reservas de datos que siguen.
-- El snapshot publicado no usa todavía `-gps-coherencia`.
+- El snapshot publicado usa `-gps-coherencia` desde `2026-12-31T024752Z`.
 
 ### Rangos de numeración por cuadra del Instituto Catastral, en modo medición (2026-12-29)
 
@@ -483,7 +483,7 @@ Las dos coincidencias nuevas nunca dan AUTO_ACCEPT: aceptan con marca, como los 
 
 ### Lince: evidencia para certificar (2026-12-30)
 
-Medido sin la certificación, con las anclas de GPS por coherencia y los rangos por cuadra del Instituto Catastral (`-gps-coherencia -lotes data/rangos/150116`). Ninguna de las dos capas está en el snapshot publicado.
+Medido sin la certificación, con las anclas de GPS por coherencia y los rangos por cuadra del Instituto Catastral (`-gps-coherencia -lotes data/rangos/150116`). Las dos capas entraron al snapshot publicado después de esta medición (ver abajo).
 
 | Medición | Lince | Miraflores (certificado) |
 |---|---:|---:|
@@ -500,3 +500,19 @@ Medido sin la certificación, con las anclas de GPS por coherencia y los rangos 
 - De los 21 errores de Lince contra la plata, 11 están entre 51 m y 93 m (la cuadra correcta, fuera del umbral de 50 m) y 10 a más de 100 m.
 - **Benchmark v2 de Lince** (`data/private/benchmark_v2/lince_v2.json`, 78 referencias, 754 casos): en el holdout, 306 aciertos de 387 y 10 MATCH equivocados, que son las variantes de una sola dirección. En dev la dirección que falla es la misma de la validación cruzada, a 55 m.
 - Lince no llega a la vara con la que entró Miraflores. Sus errores medidos contra el oro son de cuadra correcta a poco más de 50 m, no de calle equivocada. Certificarlo pide además publicar el snapshot con las dos capas.
+
+### Snapshot publicado con coherencia de GPS y rangos de Lince (2026-12-30)
+
+El archivo publicado es la versión `2026-12-31T024752Z`: GPS v4 con `-gps-coherencia`, catastro de Miraflores, rangos por cuadra de Lince (`-lotes data/rangos/150116`) y lotes de Villa El Salvador. Lince no se certificó: en el servicio sus direcciones no verificadas siguen en revisión, con mejor punto. El rollback es `lima.snap.2026-12-30T204156Z`.
+
+Contra el anterior, en la partición test del GPS oro (621 filas), sin la certificación:
+
+| | Anterior | Nuevo |
+|---|---:|---:|
+| AUTO_ACCEPT: filas y error | 218 y 1.8 % (4) | 242 y 2.1 % (5) |
+| Hasta ACCEPT_FLAGGED: filas y error | 454 y 11.0 % | 466 y 9.9 % |
+| Miraflores: sin revisión y acierto | 95.9 % y 100 % | 95.9 % y 100 % |
+| Miraflores: AUTO_ACCEPT | 155, sin errores | 157, sin errores |
+| Lince (28 filas): sin revisión y acierto | 71.4 % y 95.0 % | 85.7 % y 95.8 % |
+
+Entran 24 aceptaciones automáticas nuevas y una falla, fuera de Miraflores, donde la certificación las manda a revisión.

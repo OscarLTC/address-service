@@ -9,7 +9,8 @@ Procedimientos de operación del servicio. Plano de datos: `cmd/resolver`. Plano
    go run ./cmd/catastrofetch -out data/catastro/150122   # solo si hace falta actualizarla
    # -gps-plata (por defecto) suma las direcciones plata como anclas, nunca como verificadas
    go run ./cmd/snapshotbuild -out data/snapshot/lima.snap -catastro data/catastro/150122 \
-     -gps data/private/golden_gps_v3.csv -db "$DATABASE_URL" -pueblos data/cofopri/150142
+     -gps data/private/golden_gps_v4.csv -gps-coherencia -db "$DATABASE_URL" \
+     -lotes data/rangos/150116 -pueblos data/cofopri/150142
    ```
    `-pueblos` suma los lotes de COFOPRI de Villa El Salvador, el único distrito donde se decidió publicarlos.
 2. Revisar el resultado antes de publicar. Comparar contra la versión anterior, por distrito, sobre la partición test del GPS de entrega:
@@ -63,13 +64,14 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    go run ./cmd/lotesfetch -out data/lotes/150140
    go run ./cmd/benchmark ... -lotes data/lotes/150140
    ```
-   El snapshot publicado no lleva `-lotes` mientras no se decida usar esa fuente con clientes.
+   El snapshot publicado no lleva esa capa mientras no se decida usar esa fuente con clientes.
 
    Los rangos de numeración por cuadra del Instituto Catastral de Lima (por ahora útiles en Lince) entran igual:
    ```bash
    go run ./cmd/iclfetch -rangos 150116
    go run ./cmd/accuracy ... -lotes data/rangos/150116
    ```
+   Los rangos de Lince y `-gps-coherencia` están en el snapshot publicado desde `2026-12-31T024752Z`.
 
    Para medir las anclas de GPS confirmadas por la numeración de su calle, la verdad debe traer las candidatas (`gpsimport` las guarda por defecto) y se agrega `-gps-coherencia`:
    ```bash
