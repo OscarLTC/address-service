@@ -455,3 +455,28 @@ Lo que sí salió de esa lista es un defecto del normalizador: en un tercio de e
 
 Las 15 aceptaciones automáticas equivocadas que quedan están bien leídas (calle y número correctos): el error es del punto, no del texto. De las 1,638 que siguen sin calle, la mayoría son calles que el mapa no tiene, direcciones de manzana y lote con una vía de referencia, o texto pegado sin espacios.
 
+
+### Nombres pegados, iniciales y tres números seguidos (2026-12-30)
+
+Revisión de las direcciones con GPS que seguían sin encontrar su calle (1,589 con el snapshot publicado). Cuatro de cada diez traen manzana y lote, y allí lo que se lee como calle es el nombre del pueblo o una vía de referencia; del resto, muchas son calles que el mapa no tiene. Lo que se podía recuperar solo con el texto:
+
+- **Mismas letras, otros espacios.** "Monteverde" encuentra "Monte Verde", y el tipo de vía pegado ("CalleMonteverde") se separa del nombre. Coincidencia `JOINED`.
+- **Iniciales y palabras recortadas.** "Ramiro C. Quispe" encuentra "Ramiro César Quispe" y "Circunv." encuentra "Circunvalación". Hacen falta dos palabras, siete letras en común y que al nombre oficial no le sobre más de una palabra. Coincidencia `ABBREVIATED`.
+- **Tres números al final.** "… 450 450 303" y "… 610, 204, 204" son la puerta, a veces repetida, y el interior. Tras un tipo de vía, en "Calle 30 165 702" el primero es el nombre.
+- **"No" como marca de número** ("No 496", "No.430") y **palabras pegadas con mayúscula en medio** ("RamiroQuispe").
+
+Las dos coincidencias nuevas nunca dan AUTO_ACCEPT: aceptan con marca, como los errores de tipeo.
+
+| Medición | Antes | Después |
+|---|---:|---:|
+| Direcciones oro y plata sin encontrar la calle | 1,589 | 1,454 |
+| Validación cruzada, bien sin revisión (2,019 filas oro) | 68.1 % | 68.4 % |
+| Miraflores, bien sin revisión (612) | 94.8 % | 94.8 % |
+| Acierto de AUTO_ACCEPT | 98.1 % (797) | 98.1 % (799) |
+| Set de oro, test | 99.2 % | 99.2 % |
+| Set de oro, dev | 98.8 % | 98.7 % |
+
+- La entrega cae a 40 m o menos de la calle encontrada en 78 % de las `JOINED` (119 direcciones) y 81 % de las `ABBREVIATED` (37). Las coincidencias que ya existían dan menos: 70 % por error de tipeo (504) y 65 % por nombre parcial (2,861). En las que caen lejos el nombre casi siempre es el correcto y falla el lugar: la calle se repite en el distrito o el mapa tiene solo un tramo.
+- El set de oro dev pierde tres casos, los tres de una misma calle de OSM escrita con una mayúscula en medio de la palabra por error: el normalizador la parte en dos y el resolver la encuentra igual por `JOINED`.
+- Quedan 1,454 sin calle. Lo que sigue ahí no sale del texto: hace falta que la calle esté en el mapa.
+- Lince, con sus rangos por cuadra (`-lotes data/rangos/150116`) y estos cambios: 83.3 % bien sin revisión y 98.5 % de acierto en lo que pasa sin revisión (65 de 66), AUTO_ACCEPT 26 de 26. El único error queda a 55 m, en una interpolación ancha. Siguen siendo 78 filas, pocas para certificar.

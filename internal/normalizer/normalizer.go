@@ -128,6 +128,8 @@ var (
 	reNumber   = regexp.MustCompile(`^\d+[A-Z]?$`)
 	reWordNum  = regexp.MustCompile(`^([A-ZÑ]{5,})(\d{2,5}[A-Z]?)$`) // "ROMERO280": nombre y puerta pegados
 	reLostChar = regexp.MustCompile(`(\pL)\x{FFFD}(\pL)`)
+	reCamel    = regexp.MustCompile(`(\p{Ll}{2})(\p{Lu}\p{Ll})`) // "RamiroQuispe": palabras pegadas
+	reNoMark   = regexp.MustCompile(`\bNO\.?\s?(\d)`)           // "No 496", "No.430"
 	reOrdinal  = regexp.MustCompile(`^(\d+)(RA|ERA|ER|DA|DO|TA|TO|MA|VA|NA|AVO)$`)
 )
 
@@ -395,7 +397,11 @@ const sepMark = "QSEPQ"
 func (n *Normalizer) tokenize(raw string, flags *flagSet) (tokens []string, sepBefore []bool, refs []string) {
 	// Una letra con tilde que el sistema de origen perdió ("Garc\uFFFDa") no parte la
 	// palabra: queda "GARCA", a una letra del nombre.
-	s := txt.Fold(reLostChar.ReplaceAllString(txt.FixMojibake(raw), "$1$2"), true)
+	s := reLostChar.ReplaceAllString(txt.FixMojibake(raw), "$1$2")
+	// "CalleLosOlmos", "RamiroQuispe": la mayúscula en medio de la palabra marca
+	// dónde faltó el espacio. Dos pasadas: las coincidencias no se solapan.
+	s = reCamel.ReplaceAllString(reCamel.ReplaceAllString(s, "$1 $2"), "$1 $2")
+	s = txt.Fold(s, true)
 	if n.lex.noisePrefix != nil && n.lex.noisePrefix.MatchString(s) {
 		s = n.lex.noisePrefix.ReplaceAllString(s, " ")
 		flags.add("NOISE_PREFIX_REMOVED")
@@ -408,6 +414,7 @@ func (n *Normalizer) tokenize(raw string, flags *flagSet) (tokens []string, sepB
 	s = reParens.ReplaceAllString(s, " ")
 	s = reSN.ReplaceAllString(s, " SINNUMERO ")
 	s = reNroMark.ReplaceAllString(s, " NRO ")
+	s = reNoMark.ReplaceAllString(s, " NRO $1")
 	s = reAAHH.ReplaceAllString(s, " AAHH ")
 	s = reAH.ReplaceAllString(s, " AAHH ")
 	s = reAsentH.ReplaceAllString(s, " AAHH ")
@@ -950,7 +957,29 @@ func (n *Normalizer) splitStreet(street []string, res *Result, flags *flagSet) {
 				break
 			}
 		}
-		if first := firstDoor(street, last); first > 0 {
+		run := last // inicio de la serie de números que termina en last
+		for run > 0 && reNumber.MatchString(street[run-1]) {
+			run--
+		}
+		if last-run >= 2 && ((run > 0 && !anyDigit(street[:run])) || (run == 0 && last == 2 && c.StreetType != "" && len(street[0]) <= 3)) {
+			// "Los Olmos 450 450 303", "Los Olmos 610 204 204": tres números al
+			// final son la puerta, a veces repetida, y el interior. Tras un tipo de
+			// vía, "Calle 30 165 702": el primero es el nombre.
+			if run == 0 {
+				run = 1
+			}
+			c.Number = street[run]
+			name, trailing = street[:run], street[last+1:]
+			rest := street[run+1 : last+1]
+			if rest[0] == c.Number {
+				flags.add("REPEATED_NUMBER")
+				rest = rest[1:]
+			}
+			if len(rest) > 0 {
+				c.Interior = rest[0]
+				flags.add("INTERIOR_FROM_BARE_NUMBER")
+			}
+		} else if first := firstDoor(street, last); first > 0 {
 			// "Sucre 155 Magdalena del Mar gimnasio 21": la puerta es el primer
 			// número que sigue al nombre; lo demás es referencia.
 			c.Number = street[first]

@@ -86,6 +86,8 @@ type districtIndex struct {
 	// byOtherName son los nombres de OSM que no son una variante del canónico.
 	byOtherName map[string][]*snapshot.Street
 	byPhon      map[string][]*snapshot.Street
+	// byJoined indexa el nombre sin espacios ("MONTEVERDE" por "MONTE VERDE").
+	byJoined map[string][]*snapshot.Street
 	byToken     map[string][]*snapshot.Street
 	areas       map[string]*snapshot.Area
 	// all son las calles del distrito, para la búsqueda con errores de tipeo.
@@ -165,7 +167,7 @@ func New(norm *normalizer.Normalizer, snap *snapshot.Snapshot, centroids map[str
 	idx := func(u string) *districtIndex {
 		d := r.districts[u]
 		if d == nil {
-			d = &districtIndex{byKey: map[string][]*snapshot.Street{}, byAlias: map[string][]*snapshot.Street{}, byOtherName: map[string][]*snapshot.Street{}, byPhon: map[string][]*snapshot.Street{},
+			d = &districtIndex{byKey: map[string][]*snapshot.Street{}, byAlias: map[string][]*snapshot.Street{}, byOtherName: map[string][]*snapshot.Street{}, byPhon: map[string][]*snapshot.Street{}, byJoined: map[string][]*snapshot.Street{},
 				byToken: map[string][]*snapshot.Street{}, areas: map[string]*snapshot.Area{}}
 			r.districts[u] = d
 		}
@@ -188,6 +190,9 @@ func New(norm *normalizer.Normalizer, snap *snapshot.Snapshot, centroids map[str
 			}
 		}
 		d.byPhon[s.Phonetic] = append(d.byPhon[s.Phonetic], s)
+		if j := strings.ReplaceAll(s.Key, " ", ""); len(j) >= 6 {
+			d.byJoined[j] = append(d.byJoined[j], s)
+		}
 		d.all = append(d.all, s)
 		for _, t := range strings.Fields(s.Key) {
 			if len(t) >= 3 && !stopword[t] {
@@ -424,6 +429,23 @@ func (r *Resolver) candidates(d *districtIndex, typ, name string) []candidate {
 		add(s, 0.93, "PHONETIC")
 	}
 	if len(best) == 0 {
+		// Las mismas letras con los espacios en otro sitio: "MONTEVERDE" por "MONTE
+		// VERDE", o el tipo de vía pegado al nombre ("CALLEMONTEVERDE").
+		joined := strings.ReplaceAll(key, " ", "")
+		for _, s := range d.byJoined[joined] {
+			add(s, joinedScore, "JOINED")
+		}
+		if typ == "" && len(best) == 0 {
+			for _, p := range gluedTypes {
+				if rest, ok := strings.CutPrefix(joined, p); ok {
+					for _, s := range d.byJoined[rest] {
+						add(s, joinedScore-0.03, "JOINED")
+					}
+				}
+			}
+		}
+	}
+	if len(best) == 0 {
 		words := strings.Fields(key)
 		seen := map[*snapshot.Street]bool{}
 		for _, t := range words {
@@ -445,6 +467,14 @@ func (r *Resolver) candidates(d *districtIndex, typ, name string) []candidate {
 				if edits, ok := typoMatch(key, s.Key); ok {
 					add(s, typoScore-0.01*float64(edits), "TYPO")
 				}
+			}
+		}
+	}
+	if len(best) == 0 {
+		// Iniciales y palabras recortadas: "RAMIRO C QUISPE", "CIRCUNV DEL BOSQUE".
+		for _, s := range d.all {
+			if abbreviated(key, s.Key) {
+				add(s, abbrevScore, "ABBREVIATED")
 			}
 		}
 	}
@@ -606,6 +636,51 @@ func typoMatch(query, name string) (int, bool) {
 		total += bestD
 	}
 	return total, long && total > 0
+}
+
+// joinedScore es el puntaje de una calle con las mismas letras y otros espacios, y
+// abbrevScore el de una encontrada por iniciales o palabras recortadas: alcanzan
+// para aceptar con marca, nunca para AUTO_ACCEPT.
+const (
+	joinedScore = 0.94
+	abbrevScore = 0.87
+)
+
+// gluedTypes son los tipos de vía que llegan pegados al nombre.
+var gluedTypes = []string{"AVENIDA", "CALLE", "JIRON", "PASAJE", "PSJE", "AV", "JR"}
+
+// abbreviated indica si query es name con palabras recortadas o reducidas a su
+// inicial: cada palabra de query, en orden, es igual a una de name o es su inicio
+// (una letra, o cuatro o más). Hacen falta dos palabras, al menos una recortada,
+// siete letras en común y que a name no le sobre más de una palabra.
+func abbreviated(query, name string) bool {
+	var nw []string
+	for _, w := range strings.Fields(name) {
+		if !typoStop[w] {
+			nw = append(nw, w)
+		}
+	}
+	j, words, letters, cut := 0, 0, 0, false
+	for _, q := range strings.Fields(query) {
+		if typoStop[q] {
+			continue
+		}
+		found := false
+		for ; j < len(nw) && !found; j++ {
+			switch {
+			case q == nw[j]:
+				found = true
+			case (len(q) == 1 || len(q) >= 4) && strings.HasPrefix(nw[j], q):
+				found, cut = true, true
+			}
+		}
+		if !found {
+			return false
+		}
+		words++
+		letters += len(q)
+	}
+	return cut && words >= 2 && letters >= 7 && len(nw)-words <= 1
 }
 
 // partialScore es el puntaje de una calle cuyo nombre contiene al buscado o está

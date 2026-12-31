@@ -305,3 +305,50 @@ func TestCertifiedDistricts(t *testing.T) {
 		t.Errorf("Lince certificado debería aceptarse: %+v", got)
 	}
 }
+
+// Nombres con los espacios en otro sitio, con el tipo pegado, con iniciales o con
+// palabras recortadas: se encuentran, y nunca se aceptan sin marca.
+func TestJoinedAndAbbreviatedNames(t *testing.T) {
+	root := filepath.Join("..", "..", "data")
+	cat, err := catalog.Load(filepath.Join(root, "catalog", "ubigeos.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lex, err := normalizer.LoadLexicon(filepath.Join(root, "rules", "lexicon.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	norm := normalizer.New(cat, lex, normalizer.Options{ActiveZones: map[string]bool{"LIMA_METRO": true}})
+	line := func(lat float64) [][]geo.Point { return [][]geo.Point{{{-77.0400, lat}, {-77.0390, lat}}} }
+	snap := &snapshot.Snapshot{Format: snapshot.FormatVersion, Version: "test", Streets: []snapshot.Street{
+		street(1, "150116", "CALLE", "MONTE VERDE", line(-12.0800), a(100, -77.0400, -12.0800), a(140, -77.0396, -12.0800)),
+		street(2, "150116", "JIRON", "RAMIRO CESAR QUISPE", line(-12.0820), a(100, -77.0400, -12.0820), a(140, -77.0396, -12.0820)),
+		street(3, "150116", "AVENIDA", "CIRCUNVALACION DEL BOSQUE", line(-12.0840), a(100, -77.0400, -12.0840), a(140, -77.0396, -12.0840)),
+	}}
+	snap.SortAnchors()
+	r := resolver.New(norm, snap, map[string]geo.Point{"150116": {-77.036, -12.083}})
+	cases := []struct {
+		address  string
+		streetID int
+	}{
+		{"Calle Monteverde 120", 1},
+		{"CalleMonteverde 120", 1},
+		{"Jr. Ramiro C. Quispe 120", 2},
+		{"Av. Circunv. del Bosque 120", 3},
+		{"Jr. Ramiro Soto 120", 0},
+		{"Calle Monte 120", 1}, // parte del nombre: ya se aceptaba con marca
+	}
+	for _, c := range cases {
+		res := r.Geocode(normalizer.Request{Address: c.address, District: "Lince"})
+		got := 0
+		if len(res.Candidates) > 0 {
+			got = res.Candidates[0].StreetID
+		}
+		if got != c.streetID {
+			t.Errorf("%q: calle %d, se esperaba %d (%v)", c.address, got, c.streetID, res.Flags)
+		}
+		if res.Decision == resolver.AutoAccept {
+			t.Errorf("%q: no debe aceptarse sin marca", c.address)
+		}
+	}
+}

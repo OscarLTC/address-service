@@ -77,7 +77,7 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    go run ./cmd/accuracy -truth data/private/golden_gps_v4.csv -catastro data/catastro/150122 -gps-coherencia
    go run ./cmd/benchmark ... -truth data/private/golden_gps_v4.csv -gps-coherencia
    ```
-   `cmd/gpsdoors` compara cada regla con las puertas oficiales; hay que repetirlo antes de cambiar sus umbrales. Con `-sin-calle data/private/calles_no_encontradas.csv` lista los nombres de calle que el snapshot no tiene y la calle sobre la que caen sus entregas: sirve para cargar alias en el editor. `go run ./cmd/gpsalias -out data/private/alias_candidatos.csv` hace lo mismo con el resolver completo y deja solo los nombres cuyas entregas caen sobre una única calle.
+   `cmd/gpsdoors` compara cada regla con las puertas oficiales; hay que repetirlo antes de cambiar sus umbrales. Con `-sin-calle data/private/calles_no_encontradas.csv` lista los nombres de calle que el snapshot no tiene y la calle sobre la que caen sus entregas: sirve para cargar alias en el editor. `go run ./cmd/gpsalias -out data/private/alias_candidatos.csv` hace lo mismo con el resolver completo y deja solo los nombres cuyas entregas caen sobre una única calle. Antes de cargar un alias conviene ver si es un nombre pegado, con iniciales o recortado: el resolver ya los encuentra (`JOINED`, `ABBREVIATED`).
 
    Lo que la numeración no confirma va a la cola de puertas del admin (migración 0008), donde un operador lo confirma o lo rechaza mirando la calle:
    ```bash

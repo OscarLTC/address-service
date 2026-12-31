@@ -215,6 +215,13 @@ func TestFirstNumberIsTheDoor(t *testing.T) {
 		{"Jiron Los Olmos 321 321 porton 304", "LOS OLMOS", "321", ""},
 		{"Calle Los Olmos280 puerta 3", "LOS OLMOS", "280", ""},
 		{"Jr. Ramiro Garc\uFFFDa 671", "RAMIRO GARCA", "671", ""},
+		// Tres números al final: puerta, a veces repetida, e interior.
+		{"Av. Los Olmos 5355 5355 303", "LOS OLMOS", "5355", "303"},
+		{"Jiron Los Olmos 1016, 901, 901", "LOS OLMOS", "1016", "901"},
+		{"Calle 30 165 702", "30", "165", "702"},
+		// "No" como marca de número y palabras pegadas.
+		{"Calle Ramiro Quispe No 496 dpto 101", "RAMIRO QUISPE", "496", "DPTO 101"},
+		{"CalleLosOlmos 433", "LOS OLMOS", "433", ""},
 		// Lo que no debe cambiar.
 		{"Calle 5 245", "5", "245", ""},
 		{"Av. 28 de Julio 500", "28 DE JULIO", "500", ""},
