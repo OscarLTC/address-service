@@ -549,6 +549,7 @@ Por el nombre del pueblo: 66 % a 50 m (65). Por la calle: 74 % (65). Por nombre 
 
 - **Lectura:** en distritos nuevos la ruta de lotes acierta 71 % a 50 m, no el 82 % de los trece distritos con que se ajustaron las reglas; a 100 m la diferencia casi desaparece (87 % y 88 %). Ese 82 % está inflado por el ajuste.
 - **San Martín de Porres**, el distrito con más direcciones de manzana y lote sin capa, sigue sin salida: 266 de 413 caen donde COFOPRI no tiene lotes.
+- **Probado y descartado contra los homónimos:** no ubicar por el nombre del pueblo cuando el lote queda a más de 300 m de la calle que escribe la dirección (si esa calle es única y de nombre distintivo). En los trece distritos de referencia quita 20 direcciones, más o menos tantas correctas como equivocadas (82 % → 83 % a 50 m), y en los doce nuevos quita una. Con 600 y 1,200 m, lo mismo.
 - Ninguno de estos distritos se publicó. Los trece de referencia, más el catastro de Lurigancho, quedan en 697 ubicadas de 2,726 con 82 % a 50 m tras el arreglo de "Pro" (antes 698).
 - El snapshot publicado no cambia: reconstruido con este código da las mismas cifras que `2026-12-31T151628Z`.
 
