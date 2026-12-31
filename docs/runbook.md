@@ -73,6 +73,12 @@ Un distrito se certifica cuando cumple la meta de error en las dos mediciones:
    ```
    Los rangos de Lince y `-gps-coherencia` están en el snapshot publicado desde `2026-12-31T024752Z`.
 
+   La misma capa da el nombre y el trazo de las calles que OSM no tiene o tiene con otro nombre (modo medición; no usar en Miraflores, que ya tiene las vías de su municipalidad):
+   ```bash
+   go run ./cmd/iclfetch -vias 150140,150103
+   go run ./cmd/accuracy ... -vias data/vias/150140,data/vias/150103
+   ```
+
    Para medir las anclas de GPS confirmadas por la numeración de su calle, la verdad debe traer las candidatas (`gpsimport` las guarda por defecto) y se agrega `-gps-coherencia`:
    ```bash
    go run ./cmd/gpsimport -in data/private/emsd_gps_all.csv -out data/private/golden_gps_v4.csv

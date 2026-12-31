@@ -19,6 +19,13 @@
 //
 //	go run ./cmd/iclfetch -out data/lotes
 //	go run ./cmd/iclfetch -rangos 150116,150135 -rangos-out data/rangos
+//
+// Con -vias baja, de la misma capa, el nombre y el trazo de las vías de un distrito
+// y los guarda como una vía por nombre, en el formato de las vías del catastro
+// (snapshotbuild -vias): así entran al snapshot las calles que OSM no tiene o
+// tiene con otro nombre.
+//
+//	go run ./cmd/iclfetch -vias 150140,150103
 package main
 
 import (
@@ -83,10 +90,26 @@ func main() {
 	pause := flag.Duration("pause", 2*time.Second, "pausa entre páginas")
 	ranges := flag.String("rangos", "", "ubigeos de los que bajar los rangos de numeración por cuadra, separados por coma (en vez de las puertas)")
 	rangesOut := flag.String("rangos-out", "data/rangos", "directorio de salida de -rangos (se crea <dir>/<ubigeo>)")
-	dataDir := flag.String("data", "data", "directorio de datos (límites de distritos, para -rangos)")
+	vias := flag.String("vias", "", "ubigeos de los que bajar los nombres y trazos de las vías, separados por coma (en vez de las puertas)")
+	viasOut := flag.String("vias-out", "data/vias", "directorio de salida de -vias (se crea <dir>/<ubigeo>)")
+	dataDir := flag.String("data", "data", "directorio de datos (límites de distritos, para -rangos y -vias)")
 	flag.Parse()
 
 	client := &http.Client{Timeout: 3 * time.Minute}
+	if *vias != "" {
+		districts, err := geo.LoadDistricts(filepath.Join(*dataDir, "geo", "districts.json"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		for _, u := range strings.Split(*vias, ",") {
+			if u = strings.TrimSpace(u); u != "" {
+				if err := fetchVias(client, districts, u, *viasOut, *size, *pause); err != nil {
+					log.Fatalf("vías %s: %v", u, err)
+				}
+			}
+		}
+		return
+	}
 	if *ranges != "" {
 		districts, err := geo.LoadDistricts(filepath.Join(*dataDir, "geo", "districts.json"))
 		if err != nil {
@@ -368,4 +391,117 @@ func along(pts []geo.Point, d float64) geo.Point {
 		d -= l
 	}
 	return pts[len(pts)-1]
+}
+
+// fetchVias baja los tramos con nombre dentro del rectángulo del distrito, se queda
+// con los que tienen su punto medio dentro de él y los junta por tipo y nombre.
+func fetchVias(client *http.Client, districts *geo.Districts, ubigeo, out string, size int, pause time.Duration) error {
+	d := districts.ByCode(ubigeo)
+	if d == nil {
+		return fmt.Errorf("distrito desconocido")
+	}
+	box := [4]float64{180, 90, -180, -90}
+	for _, r := range d.Rings {
+		for _, p := range r {
+			box[0], box[1] = min(box[0], p[0]), min(box[1], p[1])
+			box[2], box[3] = max(box[2], p[0]), max(box[3], p[1])
+		}
+	}
+	q := url.Values{
+		"where":     {"nom_calle>' '"},
+		"outFields": {"OBJECTID_1,tipo_via,nom_calle"},
+		"geometry":  {fmt.Sprintf("%f,%f,%f,%f", box[0], box[1], box[2], box[3])}, "geometryType": {"esriGeometryEnvelope"},
+		"inSR": {"4326"}, "orderByFields": {"OBJECTID_1"},
+	}
+	type via struct {
+		name  string
+		lines [][][2]float64
+	}
+	byName := map[string]*via{}
+	var order []string
+	st := map[string]int{}
+	for offset := 0; ; {
+		p, err := fetch(client, source{layer: rangesLayer}, offset, size, q)
+		if err != nil {
+			return err
+		}
+		for _, f := range p.Features {
+			st["tramos"]++
+			name := viaName(f.Properties)
+			var g struct {
+				Type        string          `json:"type"`
+				Coordinates json.RawMessage `json:"coordinates"`
+			}
+			var lines [][][2]float64
+			if json.Unmarshal(f.Geometry, &g) == nil {
+				switch g.Type {
+				case "LineString":
+					var l [][2]float64
+					if json.Unmarshal(g.Coordinates, &l) == nil {
+						lines = [][][2]float64{l}
+					}
+				case "MultiLineString":
+					json.Unmarshal(g.Coordinates, &lines)
+				}
+			}
+			if name == "" || len(lines) == 0 || len(lines[0]) < 2 {
+				st["sin_nombre_o_trazo"]++
+				continue
+			}
+			mid := lines[0][len(lines[0])/2]
+			if codes := districts.Locate(geo.Point{mid[0], mid[1]}); len(codes) != 1 || codes[0] != ubigeo {
+				st["fuera_del_distrito"]++
+				continue
+			}
+			v := byName[name]
+			if v == nil {
+				v = &via{name: name}
+				byName[name] = v
+				order = append(order, name)
+			}
+			v.lines = append(v.lines, lines...)
+		}
+		offset += len(p.Features)
+		log.Printf("%s: %d tramos, %d vías", ubigeo, st["tramos"], len(order))
+		if len(p.Features) == 0 || !(p.Exceeded || p.Properties.Exceeded) && len(p.Features) < size {
+			break
+		}
+		time.Sleep(pause)
+	}
+	features := make([]map[string]any, 0, len(order))
+	for i, name := range order {
+		features = append(features, map[string]any{"type": "Feature",
+			"geometry":   map[string]any{"type": "MultiLineString", "coordinates": byName[name].lines},
+			"properties": map[string]any{"nomenclatura": name, "cod_via": "icl" + ubigeo + "-" + strconv.Itoa(i)}})
+	}
+	meta := map[string]string{
+		"source":     rangesLayer,
+		"provider":   "Instituto Catastral de Lima, vías (sin términos de uso publicados)",
+		"ubigeo":     ubigeo,
+		"downloaded": time.Now().UTC().Format(time.RFC3339),
+	}
+	data, err := json.Marshal(map[string]any{"type": "FeatureCollection", "features": features, "_meta": meta})
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(out, ubigeo)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "vias.geojson"), data, 0o644); err != nil {
+		return err
+	}
+	log.Printf("%s: %d vías (%v)", dir, len(features), st)
+	return nil
+}
+
+// viaName arma el nombre de una vía con su tipo abreviado: "CA. LOS OLMOS".
+func viaName(p map[string]any) string {
+	name, _ := p["nom_calle"].(string)
+	typ, _ := p["tipo_via"].(string)
+	name, typ = strings.TrimSpace(name), strings.TrimSpace(typ)
+	if name == "" || typ == "" {
+		return name
+	}
+	return typ + ". " + name
 }

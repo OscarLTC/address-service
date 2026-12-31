@@ -38,6 +38,7 @@ func main() {
 	catastro := flag.String("catastro", "", "directorios de cmd/catastrofetch, separados por coma")
 	catastroOSM := flag.Bool("catastro-replaces-osm", false, "quita las anclas de OSM de las calles con numeración del catastro")
 	lotes := flag.String("lotes", "", "capas de lotes (data/lotes/<ubigeo>), separadas por coma")
+	vias := flag.String("vias", "", "vías del Instituto Catastral (data/vias/<ubigeo>), separadas por coma")
 	pueblos := flag.String("pueblos", "", "capas de lotes con manzana y lote (data/cofopri/<ubigeo>), separadas por coma")
 	plata := flag.Bool("plata", true, "suma las direcciones plata del GPS como anclas")
 	coherence := flag.Bool("gps-coherencia", false, "confirma las anclas de GPS que no son oro con la numeración de su calle")
@@ -69,6 +70,11 @@ func main() {
 	for _, d := range strings.Split(*lotes, ",") {
 		if d = strings.TrimSpace(d); d != "" {
 			base.LotesDirs = append(base.LotesDirs, d)
+		}
+	}
+	for _, d := range strings.Split(*vias, ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			base.ViasDirs = append(base.ViasDirs, d)
 		}
 	}
 	for _, d := range strings.Split(*pueblos, ",") {

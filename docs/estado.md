@@ -516,3 +516,31 @@ Contra el anterior, en la partición test del GPS oro (621 filas), sin la certif
 | Lince (28 filas): sin revisión y acierto | 71.4 % y 95.0 % | 85.7 % y 95.8 % |
 
 Entran 24 aceptaciones automáticas nuevas y una falla, fuera de Miraflores, donde la certificación las manda a revisión.
+
+### Vías del Instituto Catastral para las calles que faltan, en modo medición (2026-12-30)
+
+Quedaban 1,453 direcciones con GPS sin encontrar su calle. Cuatro de cada diez traen manzana y lote; de las que tienen calle y número, tres de cada cuatro caen sobre una calle que en el mapa lleva otro nombre (en OSM muchas calles de urbanización llevan un número por nombre y los vecinos usan otro).
+
+La capa "Vias LM" del ICL, la misma de los rangos por cuadra, trae nombre y trazo por tramo. En ocho distritos, el nombre escrito está en esa capa a 40 m o menos de la entrega en 142 de las 671 direcciones que no encontraban su calle, el 21 %. San Borja y San Isidro casi no tienen nombres en la capa (15 y 29 vías).
+
+`iclfetch -vias <ubigeos>` baja los tramos con nombre de un distrito y los guarda como una vía por nombre en `data/vias/<ubigeo>/`. Con `snapshotbuild -vias` (y `accuracy -vias`) entran como las vías del catastro de Miraflores, comparando cada tramo por separado: solo se suman los que no tienen cerca una calle de OSM con un nombre de las mismas palabras. No traen numeración.
+
+Medido con siete distritos (Surco, Ate, San Borja, San Martín de Porres, San Miguel, San Isidro y Los Olivos), sobre las mismas capas del snapshot publicado:
+
+| | Sin vías | Con vías |
+|---|---:|---:|
+| Calles en el snapshot | 30,988 | 34,681 |
+| Direcciones oro y plata sin encontrar la calle | 1,453 | 1,283 |
+| Validación cruzada: bien sin revisión | 68.6 % | 68.7 % |
+| Sin revisión y su acierto | 75.7 % y 90.6 % | 76.0 % y 90.4 % |
+| AUTO_ACCEPT | 98.1 % (803) | 98.1 % (802) |
+| Miraflores | 94.8 % y 99.8 % | igual |
+| Ate (61): bien sin revisión | 23.0 % | 26.2 % |
+| San Martín de Porres (53) | 43.4 % | 45.3 % |
+| Santiago de Surco (192) | 65.6 % | 65.1 % |
+
+- Encuentran su calle 170 direcciones más, pero el acierto casi no se mueve: una calle sin numeración ubica la dirección a nivel de calle, y eso va a revisión. La ganancia es para el operador, que ya recibe la calle correcta, y para el cargador de GPS, que deja de descartar 170 entregas por no encontrar la calle.
+- En Surco hay una dirección más que pasa sin revisión y falla.
+- Con las vías de Miraflores (que ya tiene las de su municipalidad) se perdían tres aceptaciones automáticas: no se usan ahí.
+- La construcción del snapshot tarda el doble (de 50 s a casi 2 min).
+- El snapshot publicado no incluye esta fuente. La capa no publica términos de uso.

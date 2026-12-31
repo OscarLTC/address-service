@@ -100,6 +100,9 @@ type Options struct {
 	// CatastroDirs son directorios de cmd/catastrofetch (data/catastro/<ubigeo>):
 	// la numeración municipal entra como anclas.
 	CatastroDirs []string
+	// ViasDirs son directorios de cmd/iclfetch -vias (data/vias/<ubigeo>): sus
+	// vías entran como las del catastro, sin numeración. Modo medición.
+	ViasDirs []string
 	// CatastroReplacesOSM quita las anclas de OSM de las calles que reciben
 	// numeración del catastro, que es la fuente oficial.
 	CatastroReplacesOSM bool
@@ -173,11 +176,18 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 		log.Printf("calles trazadas a mano: %d", n)
 	}
 	for _, dir := range o.CatastroDirs {
-		st, err := b.loadCatastroStreets(dir)
+		st, err := b.loadCatastroStreets(dir, false)
 		if err != nil {
 			return nil, fmt.Errorf("vías del catastro %s: %w", dir, err)
 		}
 		log.Printf("vías del catastro %s: %v", dir, st)
+	}
+	for _, dir := range o.ViasDirs {
+		st, err := b.loadCatastroStreets(dir, true)
+		if err != nil {
+			return nil, fmt.Errorf("vías %s: %w", dir, err)
+		}
+		log.Printf("vías %s: %v", dir, st)
 	}
 	split := b.finalize()
 	log.Printf("cruces: %d", b.addCrossings())
@@ -294,6 +304,9 @@ func Build(o Options) (*snapshot.Snapshot, error) {
 	}
 	if gpsMeta != "" {
 		s.Meta["gps_verified"] = gpsMeta
+	}
+	if len(o.ViasDirs) > 0 {
+		s.Meta["source_vias"] = "Vías: Instituto Catastral de Lima (" + strings.Join(o.ViasDirs, ",") + ")"
 	}
 	if len(o.CatastroDirs) > 0 {
 		// Términos de GEOIDEP - GEOPERÚ: citar al proveedor y a la plataforma.
@@ -811,7 +824,11 @@ func (b *builder) sameNameNear(ubigeo, display string, p geo.Point) []*snapshot.
 // nombre ni, cerca, con un nombre de las mismas palabras. Entran con el nombre
 // oficial y su trazo; así la numeración municipal y los textos de los clientes
 // encuentran su calle ("Enrique Palacios" caía en otra calle por un alias de OSM).
-func (b *builder) loadCatastroStreets(dir string) (map[string]int, error) {
+//
+// Con byLine la vía trae todos los tramos del distrito con ese nombre (cmd/iclfetch
+// -vias), y cada tramo se compara por separado: solo entran los que no tienen cerca
+// una calle con un nombre de las mismas palabras, sea cual sea su tipo de vía.
+func (b *builder) loadCatastroStreets(dir string, byLine bool) (map[string]int, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "vias.geojson"))
 	if err != nil {
 		return nil, err
@@ -829,6 +846,17 @@ func (b *builder) loadCatastroStreets(dir string) (map[string]int, error) {
 		return nil, err
 	}
 	st := map[string]int{}
+	// Calles por distrito, para no recorrer toda la ciudad con cada tramo.
+	var byDistrict map[string][]*group
+	inDistrict := func(ubigeo string) []*group {
+		if byDistrict == nil {
+			byDistrict = map[string][]*group{}
+			for _, g := range b.groups {
+				byDistrict[g.ubigeo] = append(byDistrict[g.ubigeo], g)
+			}
+		}
+		return byDistrict[ubigeo]
+	}
 	for _, f := range fc.Features {
 		name, _ := f.Properties["nomenclatura"].(string)
 		var lines [][][]float64
@@ -876,6 +904,26 @@ func (b *builder) loadCatastroStreets(dir string) (map[string]int, error) {
 		owner := b.groups[k]
 		if owner != nil {
 			st["ya_en_osm"]++
+		} else if byLine {
+			var rest [][]geo.Point
+			for _, line := range geom {
+				if g := sameWordsNear(inDistrict(ubigeo), display, line[len(line)/2]); g != nil {
+					g.aliases[txt.Key(display)] = true
+					owner = g
+				} else {
+					rest = append(rest, line)
+				}
+			}
+			switch {
+			case len(rest) == 0:
+				st["ya_en_osm_con_otro_nombre"]++
+			case owner != nil:
+				// Parte de la vía ya está en OSM con un nombre parecido: los tramos
+				// que faltan no se suman, para no partir la calle en dos.
+				st["ya_en_osm_en_parte"]++
+			default:
+				geom = rest
+			}
 		} else if owner = b.groupWithSameWordsNear(ubigeo, display, mid); owner != nil {
 			st["ya_en_osm_con_otro_nombre"]++
 			owner.aliases[txt.Key(display)] = true
@@ -888,6 +936,9 @@ func (b *builder) loadCatastroStreets(dir string) (map[string]int, error) {
 		grp := &group{ubigeo: ubigeo, typ: typ, display: display, aliases: map[string]bool{}}
 		b.groups[k] = grp
 		b.order = append(b.order, k)
+		if byDistrict != nil {
+			byDistrict[ubigeo] = append(byDistrict[ubigeo], grp)
+		}
 		b.dropAliasElsewhere(ubigeo, txt.Key(display), grp)
 		for i, line := range geom {
 			grp.lines = append(grp.lines, line)
@@ -913,8 +964,21 @@ func (b *builder) dropAliasElsewhere(ubigeo, key string, keep *group) int {
 // groupWithSameWordsNear devuelve, antes de consolidar, una calle del distrito a
 // menos de anchorDistance de p con un nombre de las mismas palabras.
 func (b *builder) groupWithSameWordsNear(ubigeo, display string, p geo.Point) *group {
+	var same []*group
 	for _, g := range b.groups {
-		if g.ubigeo != ubigeo || !sameName(txt.Key(display), txt.Key(g.display)) {
+		if g.ubigeo == ubigeo {
+			same = append(same, g)
+		}
+	}
+	return sameWordsNear(same, display, p)
+}
+
+// sameWordsNear devuelve, de las calles dadas, una a menos de anchorDistance de p
+// con un nombre de las mismas palabras que display.
+func sameWordsNear(groups []*group, display string, p geo.Point) *group {
+	key := txt.Key(display)
+	for _, g := range groups {
+		if !sameName(key, txt.Key(g.display)) {
 			continue
 		}
 		for _, l := range g.lines {

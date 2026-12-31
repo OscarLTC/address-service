@@ -31,6 +31,7 @@ func main() {
 	gps := flag.String("gps", "", "datasets de GPS de entrega de cmd/gpsimport, separados por coma: sus filas oro fuera de -exclude-split entran como direcciones verificadas y anclas (deben estar en data/private/)")
 	catastro := flag.String("catastro", "", "directorios de cmd/catastrofetch, separados por coma: la numeración municipal entra como anclas")
 	lotes := flag.String("lotes", "", "directorios de cmd/lotesfetch, separados por coma: los números de las capas de lotes entran como anclas (no oficiales: modo medición)")
+	vias := flag.String("vias", "", "directorios de cmd/iclfetch -vias, separados por coma: las vías que OSM no tiene entran con su nombre y su trazo (modo medición)")
 	pueblos := flag.String("pueblos", "", "directorios de cmd/cofoprifetch, separados por coma: sus lotes ubican direcciones de manzana y lote (modo medición)")
 	flag.BoolVar(&o.CatastroReplacesOSM, "catastro-replaces-osm", false, "quita las anclas de OSM de las calles con numeración del catastro")
 	doorQueue := flag.String("cola-puertas", "", "con -gps-coherencia: escribe aquí las puertas de GPS sin confirmar, para la cola de puertas del admin (dentro de data/private/)")
@@ -46,6 +47,7 @@ func main() {
 	}
 	o.CatastroDirs = splitList(*catastro)
 	o.LotesDirs = splitList(*lotes)
+	o.ViasDirs = splitList(*vias)
 	o.SettlementDirs = splitList(*pueblos)
 	for _, p := range strings.Split(*gps, ",") {
 		if p = strings.TrimSpace(p); p != "" {

@@ -46,3 +46,17 @@ func TestRangePoints(t *testing.T) {
 		t.Errorf("un rango de un solo número da %d puntos", len(out))
 	}
 }
+
+func TestViaName(t *testing.T) {
+	cases := []struct{ typ, name, want string }{
+		{"CA", "LOS OLMOS", "CA. LOS OLMOS"},
+		{" AV ", " LAS PALMERAS ", "AV. LAS PALMERAS"},
+		{"", "LOS OLMOS", "LOS OLMOS"},
+		{"JR", " ", ""},
+	}
+	for _, c := range cases {
+		if got := viaName(map[string]any{"tipo_via": c.typ, "nom_calle": c.name}); got != c.want {
+			t.Errorf("%q %q: %q, se esperaba %q", c.typ, c.name, got, c.want)
+		}
+	}
+}
