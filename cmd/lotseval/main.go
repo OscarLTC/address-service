@@ -24,6 +24,7 @@ import (
 	"addrsvc/internal/catalog"
 	"addrsvc/internal/geo"
 	"addrsvc/internal/golden"
+	"addrsvc/internal/lots"
 	"addrsvc/internal/normalizer"
 	"addrsvc/internal/resolver"
 	"addrsvc/internal/snapshot"
@@ -31,13 +32,23 @@ import (
 
 type count struct{ rows, located, in50, in100, gold, goldIn50 int }
 
+// missed cuenta las direcciones sin ubicar según lo que la capa tiene junto a su GPS.
+type missed struct{ sameLot, otherLots, none int }
+
+// nearRadius es la distancia al GPS dentro de la que un lote cuenta como "ahí".
+const nearRadius = 60.0
+
 func main() {
 	truth := flag.String("truth", "data/private/golden_gps_v4.csv", "verdad de GPS de entrega (cmd/gpsimport)")
 	snapPath := flag.String("snapshot", "data/snapshot/diag_pueblos.snap", "snapshot construido con -pueblos")
 	dataDir := flag.String("data", "data", "directorio de datos")
 	callao := flag.Bool("callao", false, "medir también el Callao, que el servicio tiene apagado")
 	farOut := flag.String("lejos", "", "CSV con las direcciones ubicadas a más de 100 m de su GPS (solo dentro de data/private/)")
+	missOut := flag.String("sin-ubicar", "", "CSV con las direcciones sin ubicar y el pueblo del lote que la capa tiene junto a su GPS (solo dentro de data/private/)")
 	flag.Parse()
+	if *missOut != "" && !strings.HasPrefix(filepath.ToSlash(filepath.Clean(*missOut)), "data/private/") {
+		log.Fatal("-sin-ubicar debe escribir dentro de data/private/: lleva direcciones de clientes")
+	}
 	if *farOut != "" && !strings.HasPrefix(filepath.ToSlash(filepath.Clean(*farOut)), "data/private/") {
 		log.Fatal("-lejos debe escribir dentro de data/private/: lleva direcciones de clientes")
 	}
@@ -73,6 +84,13 @@ func main() {
 		log.Fatal(err)
 	}
 
+	lotsOf := map[string][]*snapshot.Lot{}
+	for i := range snap.Lots {
+		u := snap.Settlements[snap.Lots[i].Settlement].Ubigeo
+		lotsOf[u] = append(lotsOf[u], &snap.Lots[i])
+	}
+	byMiss := map[string]*missed{}
+	var miss [][]string
 	byDistrict := map[string]*count{}
 	byHow := map[string]*count{}
 	var far [][]string
@@ -92,12 +110,42 @@ func main() {
 			byDistrict[res.Ubigeo] = d
 		}
 		d.rows++
-		if res.Source != "LOTE_COFOPRI" || res.Location == nil {
-			continue
-		}
 		lat, err1 := strconv.ParseFloat(row.Lat, 64)
 		lng, err2 := strconv.ParseFloat(row.Lng, 64)
 		if err1 != nil || err2 != nil {
+			continue
+		}
+		if res.Source != "LOTE_COFOPRI" || res.Location == nil {
+			// Qué tiene la capa junto al GPS: ese lote, otros lotes o nada.
+			m := byMiss[res.Ubigeo]
+			if m == nil {
+				m = &missed{}
+				byMiss[res.Ubigeo] = m
+			}
+			p, code := geo.Point{lng, lat}, lots.Code(c.Block)+"|"+lots.Code(c.Lot)
+			var same *snapshot.Lot
+			others, best := false, nearRadius
+			for _, l := range lotsOf[res.Ubigeo] {
+				if dx := l.Point[0] - lng; dx > 0.001 || dx < -0.001 {
+					continue
+				}
+				if dist := geo.DistanceM(p, l.Point); dist <= nearRadius {
+					others = true
+					if l.Block+"|"+l.Lot == code && dist <= best {
+						same, best = l, dist
+					}
+				}
+			}
+			switch {
+			case same != nil:
+				m.sameLot++
+				miss = append(miss, []string{row.ID, res.Ubigeo, c.Urbanization, strings.TrimSpace(c.StreetType + " " + c.StreetName), c.Block, c.Lot,
+					snap.Settlements[same.Settlement].Name, row.RawAddress})
+			case others:
+				m.otherLots++
+			default:
+				m.none++
+			}
 			continue
 		}
 		how := ""
@@ -170,6 +218,27 @@ func main() {
 	for _, h := range hows {
 		c := byHow[h]
 		fmt.Printf("| %s | %d | %s | %s |\n", h, c.located, pct(c.in50, c.located), pct(c.in100, c.located))
+	}
+
+	fmt.Printf("\n| Sin ubicar, por distrito | La capa tiene ese lote a %.0f m del GPS | Tiene otros lotes | No tiene lotes |\n|---|---:|---:|---:|\n", nearRadius)
+	for _, u := range codes {
+		if m := byMiss[u]; m != nil {
+			fmt.Printf("| %s | %d | %d | %d |\n", name(u), m.sameLot, m.otherLots, m.none)
+		}
+	}
+	if *missOut != "" {
+		f, err := os.Create(*missOut)
+		if err != nil {
+			log.Fatal(err)
+		}
+		w := csv.NewWriter(f)
+		_ = w.Write([]string{"id", "ubigeo", "urbanizacion", "calle", "mz", "lt", "pueblo_del_lote_cercano", "direccion"})
+		_ = w.WriteAll(miss)
+		w.Flush()
+		if err := f.Close(); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("%s: %d direcciones sin ubicar con su lote en la capa", *missOut, len(miss))
 	}
 
 	if *farOut != "" {

@@ -407,6 +407,29 @@ Por cómo se reconoció: sector y grupo 88 % a 50 m (121), nombre del pueblo 80 
 - **Para que rija** hay que desplegar el binario del resolver junto con un snapshot reconstruido (los otros nombres van en el archivo).
 - **Publicado** en el snapshot `2026-12-31T060229Z`, con los mismos datos que el anterior (`2026-12-31T024752Z`). En la partición test del GPS oro las cifras son idénticas (AUTO_ACCEPT 242, Miraflores 95.9 % y 100 %). En Villa El Salvador, contra oro y plata, las ubicadas por lote pasan de 109 a 125 de 220, con 87 % y 86 % a 50 m; las seis ubicadas por nombre de pueblo aciertan tres.
 
+### Manzana y lote: el lote junto a la calle de la dirección (2026-12-31)
+
+Muchas direcciones de manzana y lote no nombran el pueblo, pero sí una calle. Cuando ningún pueblo sale del texto, el resolver busca esa calle y se queda con los lotes de esa manzana y ese número que estén a 60 m o menos de ella (`LOT_BY_STREET`). Condiciones: el nombre lleva a una sola calle del distrito, admite a lo más un error de escritura y la distingue ("Calle 4" y "Avenida Principal" no cuentan).
+
+Contra el GPS oro y plata, trece distritos (`cmd/lotseval -callao`):
+
+| | Antes | Ahora |
+|---|---:|---:|
+| Ubicadas por lote (de 2,726) | 525 (19 %) | 628 (23 %) |
+| A 50 m o menos | 82 % | 82 % |
+| A 100 m o menos | 88 % | 88 % |
+| Solo oro, a 50 m | 23 de 26 | 30 de 33 |
+| San Juan de Lurigancho, ubicadas | 148 (27 %) | 175 (32 %), 87 % a 50 m |
+| Callao, ubicadas | 60 (19 %) | 74 (24 %), 81 % |
+| San Juan de Miraflores, ubicadas | 60 (33 %) | 71 (39 %), 69 % |
+
+Por la calle: 103 direcciones, 82 % a 50 m y 87 % a 100 m.
+
+- **Variantes medidas y descartadas:** aceptar calles homónimas (varias con el mismo nombre en el distrito) o de nombre genérico ubica 259, pero con 73 % a 50 m; en San Juan de Lurigancho solo, esa variante daba 88 %, y por eso no se generalizó. Exigir además que el texto no traiga urbanización deja 32 con 94 %: muy pocas.
+- **Sesgo:** la regla se pensó mirando San Juan de Lurigancho y sus condiciones se eligieron con los trece distritos a la vista.
+- `lotseval` ahora desglosa las no ubicadas según lo que la capa tiene a 60 m del GPS (ese lote, otros lotes o nada) y, con `-sin-ubicar`, lista en un archivo privado las que sí tienen su lote en la capa. Tras este cambio quedan 536 con su lote en la capa y sin reconocer, 419 con otros lotes y 1,143 sin lotes.
+- **Publicado** en el snapshot `2026-12-31T063316Z`: lleva los lotes de Villa El Salvador y, desde esta versión, los de San Juan de Lurigancho. Contra el anterior (`2026-12-31T060229Z`), en la partición test del GPS oro: AUTO_ACCEPT igual (242), Miraflores igual (95.9 % sin revisión, 100 % de acierto), Lince igual; San Juan de Lurigancho (34 filas) pasa de 32.4 % a 38.2 % sin revisión y de 45.5 % a 53.8 % de acierto. Contra oro y plata, 169 de sus 545 direcciones de manzana y lote se ubican por lote, 87 % a 50 m. No es un distrito certificado: en el servicio siguen en revisión, con el punto del lote.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

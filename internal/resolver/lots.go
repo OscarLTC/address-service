@@ -27,6 +27,11 @@ const (
 	// lotMinWeight es el peso mínimo del nombre de un pueblo para creerle: descarta
 	// los nombres hechos de una sola palabra muy repetida en el distrito.
 	lotMinWeight = 3.0
+	// lotStreetNear es la mayor distancia del centro de un lote a su calle.
+	lotStreetNear = 60.0
+	// lotStreetScore es el puntaje mínimo de la calle para creerle: admite un error
+	// de escritura, no una coincidencia floja.
+	lotStreetScore = 0.86
 )
 
 // lotIndex son los lotes de un distrito por manzana y lote.
@@ -181,6 +186,11 @@ func (r *Resolver) locateLot(ubigeo string, c normalizer.Components) (geo.Point,
 		}
 		how = "LOT_BY_SECTOR_GROUP"
 	}
+	if len(pick) == 0 && len(named) == 0 {
+		// Sin pueblo en el texto: la calle dice cuál de los lotes con esa manzana y
+		// ese lote es, si solo uno queda junto a ella.
+		pick, how = r.lotsByStreet(ubigeo, c, cands), "LOT_BY_STREET"
+	}
 	if len(pick) == 0 || spread(pick) > lotSpread {
 		return geo.Point{}, nil, "", false
 	}
@@ -191,6 +201,53 @@ func (r *Resolver) locateLot(ubigeo string, c normalizer.Components) (geo.Point,
 		p[1] += l.Point[1] / float64(len(pick))
 	}
 	return p, settlement(pick[0]), how, true
+}
+
+// lotsByStreet devuelve, de los lotes candidatos, los que quedan a lotStreetNear o
+// menos de la calle de la dirección. Solo vale si el nombre lleva a una única
+// calle del distrito y la distingue: con calles homónimas o con "Calle 4" el
+// acierto a 50 m cae de 82 % a 73 % (cmd/lotseval, 2026-12-31).
+func (r *Resolver) lotsByStreet(ubigeo string, c normalizer.Components, cands []*snapshot.Lot) []*snapshot.Lot {
+	d := r.districts[ubigeo]
+	if d == nil || c.StreetName == "" {
+		return nil
+	}
+	var streets []*snapshot.Street
+	top := 0.0
+	for _, cd := range r.candidates(d, c.StreetType, c.StreetName) {
+		if cd.score >= lotStreetScore {
+			if cd.score > top+1e-9 {
+				top, streets = cd.score, nil
+			}
+			if cd.score >= top-1e-9 {
+				streets = append(streets, cd.street)
+			}
+		}
+	}
+	if len(streets) != 1 || !distinctive(streets[0].Key) {
+		return nil
+	}
+	var out []*snapshot.Lot
+	for _, l := range cands {
+		for _, line := range streets[0].Lines {
+			if geo.LineDistanceM(l.Point, line) <= lotStreetNear {
+				out = append(out, l)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// distinctive dice si el nombre de una calle la distingue: "Calle 4", "Calle F" y
+// "Avenida Principal" se repiten en cada pueblo.
+func distinctive(key string) bool {
+	for _, w := range strings.Fields(key) {
+		if len(w) >= 4 && w != "PRINCIPAL" && w != "CENTRAL" && (w[0] < '0' || w[0] > '9') {
+			return true
+		}
+	}
+	return false
 }
 
 // spread es la mayor distancia entre dos lotes de la lista.
