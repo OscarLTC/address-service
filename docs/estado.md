@@ -404,7 +404,8 @@ Por cómo se reconoció: sector y grupo 88 % a 50 m (121), nombre del pueblo 80 
 - **Probado y descartado:** aceptar el nombre del pueblo en cualquier lugar del texto (58 % a 50 m, 38 direcciones) y aceptar solo una parte del nombre (52 %, 214; 50 % aun limitado al inicio del nombre). Ubican muchas más, pero el texto suele nombrar otra urbanización que comparte palabras con un pueblo de COFOPRI.
 - **Sesgo de la medición:** las reglas se ajustaron mirando estas mismas direcciones; no hay un distrito apartado esta vez.
 - **Lo que no sale del texto:** 1,150 direcciones están donde COFOPRI no tiene lotes (urbanizaciones formales). Las capas "Lotes LM" y "Manzana LM" del Instituto Catastral no sirven para esto: no traen letra de manzana ni número de lote.
-- **Para que rija** hay que desplegar el binario del resolver y reconstruir el snapshot (los otros nombres van en el archivo). El snapshot publicado no cambió.
+- **Para que rija** hay que desplegar el binario del resolver junto con un snapshot reconstruido (los otros nombres van en el archivo).
+- **Publicado** en el snapshot `2026-12-31T060229Z`, con los mismos datos que el anterior (`2026-12-31T024752Z`). En la partición test del GPS oro las cifras son idénticas (AUTO_ACCEPT 242, Miraflores 95.9 % y 100 %). En Villa El Salvador, contra oro y plata, las ubicadas por lote pasan de 109 a 125 de 220, con 87 % y 86 % a 50 m; las seis ubicadas por nombre de pueblo aciertan tres.
 
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
