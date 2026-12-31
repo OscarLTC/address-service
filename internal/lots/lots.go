@@ -17,9 +17,11 @@ import (
 var generic = wordSet("DE DEL LA LAS LOS EL Y EN A AAHH AA HH AH ASENTAMIENTO HUMANO PJ PJV PPJJ " +
 	"ASOCIACION ASOC VIVIENDA VIV PRO URBANIZACION URB COOPERATIVA COOP PROGRAMA PROG AGRUPACION FAMILIAR AGRUP FAM " +
 	"SECT SECTOR ZONA ETAPA GRUPO BARRIO RESIDENCIAL MZ LT LOTE MANZANA CENTRO POBLADO CP UPIS PROY PROYECTO INTEGRAL " +
-	"ESPECIAL AMPLIACION AMP AREA PARCELA REMANENTE FRACCION LTDA CIUDAD UCV")
+	"ESPECIAL AMPLIACION AMP AREA PARCELA REMANENTE FRACCION LTDA CIUDAD UCV " +
+	"EX FUNDO POPULAR PROP PROPIETARIOS POSES POSESION INFORMAL CONJ CONJUNTO HABITACIONAL PLAN INT")
 
-var abbreviation = map[string]string{"MRCAL": "MARISCAL", "STA": "SANTA", "STO": "SANTO", "SR": "SENOR", "1RO": "1"}
+var abbreviation = map[string]string{"MRCAL": "MARISCAL", "STA": "SANTA", "STO": "SANTO", "SR": "SENOR", "1RO": "1", "MUNI": "MUNICIPAL",
+	"PROYS": "PROYECTOS", "ESPES": "ESPECIALES"}
 
 // ordinal traduce las formas escritas de un número de sector, etapa o grupo.
 var ordinal = map[string]string{}
@@ -45,16 +47,26 @@ func init() {
 
 // kinds son las palabras que anuncian una subdivisión del pueblo y la letra con que
 // se guarda: S sector, G grupo, E etapa, Z zona, B barrio.
-var kinds = map[string]string{"ETAPA": "E", "GRUPO": "G", "GR": "G", "GRP": "G", "SECT": "S", "SECTOR": "S", "STR": "S",
-	"SEC": "S", "ZONA": "Z", "BARRIO": "B", "BR": "B"}
+var kinds = map[string]string{"ETAPA": "E", "GRUPO": "G", "GR": "G", "GRP": "G", "GP": "G", "GPO": "G",
+	"SECT": "S", "SECTOR": "S", "STR": "S", "SEC": "S", "SCT": "S", "SC": "S", "ST": "S",
+	"ZONA": "Z", "BARRIO": "B", "BR": "B"}
 
 var (
-	reParens   = regexp.MustCompile(`\([^)]*\)`)
-	reGlued    = regexp.MustCompile(`\b(SECTOR|SECT|GRUPO|BARRIO|ETAPA|STR|GR|BR)(\d)`)
+	reParens = regexp.MustCompile(`\([^)]*\)`)
+	// "SECTOR3GRUPO13", "ST3 GP13": la marca pegada a su número, y la que sigue pegada a él.
+	reGlued    = regexp.MustCompile(`\b(SECTOR|SECT|SCT|SEC|SC|STR|ST|GRUPO|GRP|GPO|GP|GR|BARRIO|BR|ETAPA)\.?(\d{1,2}(?:[A-Z]\b)?)`)
 	reMainEnd  = regexp.MustCompile(`,|\bSECT\b|\bETAPA\b|\bGRUPO\b|\bBARRIO\b`)
 	reNumber   = regexp.MustCompile(`^0*(\d{1,2})(RA|ERA|DA|TA|MA|VA|AVA|NA|ER|RO|TO)?$`)
-	reLetter   = regexp.MustCompile(`^[A-Z]\d?$`)
+	reLetter   = regexp.MustCompile(`^[A-Z]\d?$|^[1-9]\d?[A-Z]$`)
 	reLeadZero = regexp.MustCompile(`^0+(.)`)
+
+	// "P.M.V.", "U.P.I.S.": siglas con puntos, que nadie escribe en una dirección.
+	reInitials    = regexp.MustCompile(`\b(?:[A-Z]\.){2,}`)
+	rePlan        = regexp.MustCompile(`^PLAN INT(?:EGRAL)? .*?\b(?:PJV|AH|ASOC|COOP|URB|AGRUP) +(.+)$`)
+	rePlanEnd     = regexp.MustCompile(`^PLAN INT(?:EGRAL)? .*?\b(?:PJV|AH|ASOC|COOP|URB|AGRUP) `)
+	reNamedSector = regexp.MustCompile(`\bSECT(?:OR)?[ -]+([A-Z][A-Z ]+)`)
+	reSectorEnd   = regexp.MustCompile(`\b(?:SECT|SECTOR|GRUPO|ETAPA|BARRIO|PARCELA)\b`)
+	reHasDigit    = regexp.MustCompile(`\d`)
 
 	// "4 TA ETAPA": el número y su terminación escritos aparte.
 	reSplitOrdinal = regexp.MustCompile(`\b(\d{1,2}) +(RA|ERA|DA|TA|MA|VA|AVA|NA|ER|RO|TO)\b`)
@@ -81,7 +93,8 @@ func wordSet(s string) map[string]bool {
 // Break siguen separadas.
 func Words(s string) []string {
 	s = rePuebloJoven.ReplaceAllString(strings.ToUpper(s), " PJ ")
-	s = reGlued.ReplaceAllString(s, "$1 $2")
+	s = reGlued.ReplaceAllString(s, "$1 $2 ")
+	s = reGlued.ReplaceAllString(s, "$1 $2 ")
 	s = reSplitOrdinal.ReplaceAllString(s, "$1$2")
 	var out []string
 	for i, part := range strings.Split(s, Break) {
@@ -101,6 +114,12 @@ func words(s string) []string {
 		}
 		if a, ok := abbreviation[w]; ok {
 			w = a
+		}
+		// "PRIMERO DE ABRIL" y "1ro de abril" son el mismo nombre.
+		if n, ok := ordinal[w]; ok && len(w) >= 4 {
+			w = n
+		} else if m := reNumber.FindStringSubmatch(w); m != nil && m[2] != "" {
+			w = m[1]
 		}
 		out = append(out, w)
 	}
@@ -153,6 +172,10 @@ func Quals(words []string) map[string][]string {
 func Main(name string) []string {
 	first, _, _ := strings.Cut(strings.ToUpper(name), "\n")
 	first = reParens.ReplaceAllString(first, " ")
+	first = reInitials.ReplaceAllString(first, " ")
+	if loc := rePlanEnd.FindStringIndex(first); loc != nil {
+		first = first[:strings.LastIndex(first[:loc[1]-1], " ")]
+	}
 	if loc := reMainEnd.FindStringIndex(first); loc != nil {
 		first = first[:loc[0]]
 	}
@@ -162,6 +185,40 @@ func Main(name string) []string {
 			continue
 		}
 		out = append(out, w)
+	}
+	return out
+}
+
+// Alt devuelve los otros nombres con que se escribe un pueblo, además del principal:
+// el pueblo dentro de un plan integral ("PLAN INT PAMPAS PJV LOS OLMOS" es Los
+// Olmos), el nombre entre paréntesis y el de un sector con nombre propio.
+func Alt(name string) [][]string {
+	up := strings.ToUpper(strings.Join(strings.Fields(name), " "))
+	var out [][]string
+	add := func(s string) {
+		m := Main(s)
+		if len(m) == 0 {
+			return
+		}
+		for _, o := range out {
+			if strings.Join(o, " ") == strings.Join(m, " ") {
+				return
+			}
+		}
+		out = append(out, m)
+	}
+	if m := rePlan.FindStringSubmatch(up); m != nil {
+		add(m[1])
+	}
+	for _, m := range reParens.FindAllString(up, -1) {
+		if !reHasDigit.MatchString(m) && len(Quals(Words(m))) == 0 && !strings.Contains(m, "ETAPA") {
+			add(strings.Trim(m, "()"))
+		}
+	}
+	for _, m := range reNamedSector.FindAllStringSubmatch(reParens.ReplaceAllString(up, " "), -1) {
+		if w := Words(m[1]); len(w) > 0 && value(w[0]) == "" {
+			add(reSectorEnd.Split(m[1], 2)[0])
+		}
 	}
 	return out
 }
@@ -220,6 +277,10 @@ func Phrase(main, text []string) bool {
 		for j >= 0 && link[text[j]] {
 			j--
 		}
+		// Antes del nombre puede ir su subdivisión: "Sector IV Los Olmos".
+		if j >= 1 && kinds[text[j-1]] != "" && value(text[j]) != "" {
+			j -= 2
+		}
 		if j >= 0 && text[j] != Break && !generic[text[j]] {
 			continue
 		}
@@ -275,6 +336,32 @@ func Agree(text, settlement map[string][]string) bool {
 	return true
 }
 
+// AgreeShared dice si el texto y el pueblo comparten alguna clase de subdivisión y
+// coinciden en todas las que comparten: la etapa que el pueblo no tiene no cuenta.
+func AgreeShared(text, settlement map[string][]string) bool {
+	shared := false
+	for k := range text {
+		if _, ok := settlement[k]; ok {
+			shared = true
+		}
+	}
+	return shared && !Conflict(text, settlement)
+}
+
+// BlockGroup dice si el grupo del pueblo es la letra con que empieza la manzana
+// ("L12" está en el grupo residencial L).
+func BlockGroup(block string, settlement map[string][]string) bool {
+	if len(block) < 2 || block[0] < 'A' || block[0] > 'Z' || block[1] < '0' || block[1] > '9' {
+		return false
+	}
+	for _, g := range settlement["G"] {
+		if g == block[:1] || g == value(block[:1]) {
+			return true
+		}
+	}
+	return false
+}
+
 // SameKinds dice si el texto nombra exactamente las mismas clases de subdivisión
 // que el pueblo (sector y grupo, ni más ni menos).
 func SameKinds(text, settlement map[string][]string) bool {
@@ -305,4 +392,9 @@ func isDigits(s string) bool {
 		}
 	}
 	return s != ""
+}
+
+// Names son todos los nombres de un pueblo: el principal y los demás.
+func Names(main []string, alt [][]string) [][]string {
+	return append([][]string{main}, alt...)
 }

@@ -16,8 +16,8 @@ import (
 // la dirección es saber de qué pueblo habla el texto.
 //
 // Medido contra el GPS de entrega oro y plata en trece distritos (cmd/lotseval,
-// docs/estado.md, 2026-12-30): por sector y grupo, 88 % a 50 m o menos (102); por el
-// nombre del pueblo, 80 % (308). Por un par único en el distrito, sin pueblo, 67 %:
+// docs/estado.md, 2026-12-31): por sector y grupo, 88 % a 50 m o menos (121); por el
+// nombre del pueblo, 80 % (386). Por un par único en el distrito, sin pueblo, 67 %:
 // no se usa.
 
 const (
@@ -54,7 +54,9 @@ func buildLotIndexes(snap *snapshot.Snapshot) map[string]*lotIndex {
 	for i := range snap.Settlements {
 		s := &snap.Settlements[i]
 		if names[s.Ubigeo] != nil {
-			names[s.Ubigeo][strings.Join(s.Main, " ")] = true
+			for _, n := range lots.Names(s.Main, s.Alt) {
+				names[s.Ubigeo][strings.Join(n, " ")] = true
+			}
 		}
 	}
 	for u, set := range names {
@@ -69,6 +71,14 @@ func buildLotIndexes(snap *snapshot.Snapshot) map[string]*lotIndex {
 		}
 	}
 	return out
+}
+
+func (ix *lotIndex) weightOf(name []string) float64 {
+	w := 0.0
+	for _, word := range name {
+		w += ix.weight[word]
+	}
+	return w
 }
 
 // locateLot ubica una dirección de manzana y lote en el centro de su lote. Devuelve
@@ -91,50 +101,75 @@ func (r *Resolver) locateLot(ubigeo string, c normalizer.Components) (geo.Point,
 	quals := lots.Quals(text)
 	settlement := func(l *snapshot.Lot) *snapshot.Settlement { return &r.snap.Settlements[l.Settlement] }
 
-	// Pueblos cuyo nombre principal está completo en el texto; manda el de más peso.
+	// Pueblos con alguno de sus nombres completo en el texto; manda el de más peso.
+	// Medido y descartado (2026-12-31): aceptar el nombre en cualquier lugar del
+	// texto o solo una parte de él ubica más direcciones, pero acierta la mitad.
 	best := 0.0
 	named := map[string]bool{}
 	for _, l := range cands {
 		s := settlement(l)
-		name := strings.Join(s.Main, " ")
-		if s.Implicit || named[name] || lots.Conflict(quals, s.Quals) {
+		if s.Implicit || lots.Conflict(quals, s.Quals) {
 			continue
 		}
-		w := 0.0
-		for _, word := range s.Main {
-			w += ix.weight[word]
+		for _, n := range lots.Names(s.Main, s.Alt) {
+			name := strings.Join(n, " ")
+			if named[name] {
+				continue
+			}
+			w := ix.weightOf(n)
+			if w < lotMinWeight || !lots.Phrase(n, text) {
+				continue
+			}
+			if w > best+1e-9 {
+				best, named = w, map[string]bool{}
+			}
+			if w >= best-1e-9 {
+				named[name] = true
+			}
 		}
-		if w < lotMinWeight || !lots.Phrase(s.Main, text) {
-			continue
+	}
+	// isNamed dice si alguno de los nombres del pueblo es el que manda.
+	isNamed := func(s *snapshot.Settlement) bool {
+		for _, n := range lots.Names(s.Main, s.Alt) {
+			if named[strings.Join(n, " ")] {
+				return true
+			}
 		}
-		if w > best+1e-9 {
-			best, named = w, map[string]bool{}
-		}
-		if w >= best-1e-9 {
-			named[name] = true
-		}
+		return false
 	}
 	var pick []*snapshot.Lot
 	how := "LOT_BY_SETTLEMENT"
 	switch {
 	case len(named) > 0:
 		for _, l := range cands {
-			if s := settlement(l); named[strings.Join(s.Main, " ")] && !lots.Conflict(quals, s.Quals) {
+			if s := settlement(l); isNamed(s) && !lots.Conflict(quals, s.Quals) {
 				pick = append(pick, l)
 			}
 		}
 		if spread(pick) > lotSpread {
-			// El mismo pueblo tiene esa manzana y ese lote en varias etapas o grupos.
-			if len(quals) == 0 {
-				return geo.Point{}, nil, "", false
-			}
+			// El mismo pueblo tiene esa manzana y ese lote en varias etapas o grupos:
+			// decide la subdivisión del texto o, si no dice nada, la letra de la manzana.
 			var narrowed []*snapshot.Lot
 			for _, l := range pick {
-				if lots.Agree(quals, settlement(l).Quals) {
+				if lots.AgreeShared(quals, settlement(l).Quals) {
 					narrowed = append(narrowed, l)
 				}
 			}
-			pick, how = narrowed, "LOT_BY_SETTLEMENT_STAGE"
+			how = "LOT_BY_SETTLEMENT_STAGE"
+			if len(narrowed) == 0 || spread(narrowed) > lotSpread {
+				from := pick
+				if len(narrowed) > 0 {
+					from = narrowed
+				}
+				narrowed = nil
+				for _, l := range from {
+					if lots.BlockGroup(lots.Code(c.Block), settlement(l).Quals) {
+						narrowed = append(narrowed, l)
+					}
+				}
+				how = "LOT_BY_BLOCK_GROUP"
+			}
+			pick = narrowed
 		}
 	case len(quals) >= 2:
 		// El pueblo que se llama como el distrito no se escribe: lo dicen su sector

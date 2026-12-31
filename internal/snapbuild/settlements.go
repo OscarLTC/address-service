@@ -65,7 +65,7 @@ func loadSettlements(dir string, cat *catalog.Catalog, s *snapshot.Snapshot) (ma
 		}
 		index[p.ID] = len(s.Settlements)
 		s.Settlements = append(s.Settlements, snapshot.Settlement{Ubigeo: ubigeo, Name: strings.Join(strings.Fields(p.Name), " "),
-			Main: main, Quals: lots.Quals(lots.Words(p.Name)), Implicit: implicit})
+			Main: main, Alt: lots.Alt(p.Name), Quals: lots.Quals(lots.Words(p.Name)), Implicit: implicit})
 		st["pueblos"]++
 		if implicit {
 			st["pueblos_con_el_nombre_del_distrito"]++

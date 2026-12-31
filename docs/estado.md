@@ -369,6 +369,43 @@ Por sector y grupo: 88 % a 50 m (102, todas en Villa El Salvador). Por el nombre
 - San Martín de Porres no se descargó: en el piloto no sirvió.
 - Desde el snapshot `2026-12-30T204156Z` el archivo publicado lleva los lotes de Villa El Salvador (`-pueblos data/cofopri/150142`), y solo esos. Contra el anterior (`2026-12-12T211327Z`), en la partición test del GPS oro: AUTO_ACCEPT igual (210 filas, 98.1 % a 50 m), Miraflores igual, y cuatro direcciones de Villa El Salvador pasan a ubicarse por sector y grupo. Villa El Salvador no es un distrito certificado: en el servicio esas direcciones siguen en revisión, pero con el punto del lote. La capa no declara licencia.
 
+### Manzana y lote: más pueblos reconocidos en el texto (2026-12-31)
+
+De las 2,726 direcciones de manzana y lote de los trece distritos con capa de COFOPRI, antes de este cambio:
+
+| Qué pasa con la dirección | Direcciones |
+|---|---:|
+| Ubicada por su lote | 412 |
+| COFOPRI tiene ese lote a 60 m del GPS, pero el texto no deja reconocer el pueblo | 726 |
+| COFOPRI tiene otros lotes a 60 m, no ese | 438 |
+| COFOPRI no tiene lotes a 60 m | 1,150 |
+
+Lo que se cambió, todo sobre el segundo grupo:
+
+- **Otros nombres del pueblo** (`lots.Alt`, campo `Alt` del snapshot): el pueblo dentro de un plan integral, el nombre entre paréntesis y el sector con nombre propio.
+- **Nombre principal más limpio:** fuera las siglas con puntos, "ex fundo", "popular", "propietarios"; "muni" es "municipal"; "primero de…" y "1ro de…" son el mismo nombre.
+- **Sector y grupo abreviados o pegados:** "ST3 GP13", "SCT 3 GR 13", "SECTOR3GRUPO13"; grupos con letra ("5A").
+- **La subdivisión antes del nombre:** "Sector IV Los Olmos".
+- **Desempate entre etapas del mismo pueblo:** cuenta solo la subdivisión que el pueblo tiene (una etapa que el pueblo no lleva ya no lo descarta); si el texto no dice nada, decide la letra de la manzana cuando el pueblo se divide en grupos con letra ("L12" está en el grupo L). Sale con el flag `LOT_BY_BLOCK_GROUP`.
+
+| | Antes | Ahora |
+|---|---:|---:|
+| Ubicadas por lote (de 2,726) | 412 (15 %) | 525 (19 %) |
+| A 50 m o menos | 82 % | 82 % |
+| A 100 m o menos | 88 % | 88 % |
+| Solo oro, a 50 m | 20 de 23 | 23 de 26 |
+| Villa El Salvador, ubicadas | 105 (48 %) | 127 (58 %) |
+| San Juan de Lurigancho, ubicadas | 105 (19 %) | 148 (27 %) |
+| San Juan de Miraflores, ubicadas | 40 (22 %) | 60 (33 %) |
+| Callao, ubicadas | 46 (15 %) | 60 (19 %) |
+
+Por cómo se reconoció: sector y grupo 88 % a 50 m (121), nombre del pueblo 80 % (386), letra de la manzana 89 % (18).
+
+- **Probado y descartado:** aceptar el nombre del pueblo en cualquier lugar del texto (58 % a 50 m, 38 direcciones) y aceptar solo una parte del nombre (52 %, 214; 50 % aun limitado al inicio del nombre). Ubican muchas más, pero el texto suele nombrar otra urbanización que comparte palabras con un pueblo de COFOPRI.
+- **Sesgo de la medición:** las reglas se ajustaron mirando estas mismas direcciones; no hay un distrito apartado esta vez.
+- **Lo que no sale del texto:** 1,150 direcciones están donde COFOPRI no tiene lotes (urbanizaciones formales). Las capas "Lotes LM" y "Manzana LM" del Instituto Catastral no sirven para esto: no traen letra de manzana ni número de lote.
+- **Para que rija** hay que desplegar el binario del resolver y reconstruir el snapshot (los otros nombres van en el archivo). El snapshot publicado no cambió.
+
 ### Lectura del texto tras el número (2026-12-28, léxico 0.7.0)
 
 "Entre …" después de un número es referencia, "dto" es departamento y "Gnrl", "Cmdte" y "Alm" se expanden. Antes, "900, entre la cuadra 2" tomaba el 2 como número de puerta. Validación cruzada: Miraflores pasa de 92.5 % a 93.3 % bien sin revisión (5 direcciones que iban a revisión), con 99.8 % de acierto; ninguna dirección empeora. "Lizardo Montero" (en el catastro, "Contralmirante Montero") sigue sin encontrarse: es un alias para cargar en el editor.

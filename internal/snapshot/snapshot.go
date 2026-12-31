@@ -70,6 +70,8 @@ type Settlement struct {
 	Name   string // nombre oficial, en una línea
 	// Main son las palabras que distinguen su nombre principal (internal/lots).
 	Main []string
+	// Alt son los otros nombres con que se escribe (lots.Alt).
+	Alt [][]string
 	// Quals son sus subdivisiones: por clase (S sector, G grupo, E etapa, Z zona,
 	// B barrio), sus valores.
 	Quals map[string][]string

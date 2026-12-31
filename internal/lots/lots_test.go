@@ -78,7 +78,10 @@ func TestPhrase(t *testing.T) {
 		{"SAN FERNANDO", "AAHH MIRADOR DE SAN FERNANDO", false},
 		{"SENOR MILAGROS", "SEÑOR DE LOS MILAG", true},
 		{"SAN JUAN CAMPOY", "ASOC LOS OLMOS" + Break + "PRIMAVERA CAMPOY SAN JUAN", false},
-		{"CRUZ MOTUPE", "GRUPO 2 CRUZ DE MOTUPE", false}, // el 2 no es una marca de pueblo
+		{"CRUZ MOTUPE", "GRUPO 2 CRUZ DE MOTUPE", true}, // la subdivisión puede ir antes del nombre
+		{"CRUZ MOTUPE", "PARADERO 2 CRUZ DE MOTUPE", false},
+		{"1 ABRIL", "AH PRIMERO DE ABRIL", true},
+		{"1 ABRIL", "ASENTAMIENTO HUMANO 1RO DE ABRIL", true},
 		{"CRUZ MOTUPE", "CRUZ DE MOTUPE GRUPO 2", true},
 		{"GRAMA", "LOS GRAMADALES", false},
 		{"VILLADALIAS", "VILLA HERMOSA", false},
@@ -104,5 +107,55 @@ func TestAgree(t *testing.T) {
 	}
 	if !SameKinds(map[string][]string{"S": {"1"}, "G": {"1"}}, settlement) || SameKinds(map[string][]string{"S": {"2"}}, settlement) {
 		t.Error("SameKinds: las mismas clases, ni más ni menos")
+	}
+}
+
+func TestAltNames(t *testing.T) {
+	cases := map[string]string{
+		"PLAN INT  PAMPAS DE SAN JUAN PJV LOS OLMOS":         "OLMOS",
+		"PJV  MONTEVERDE ALTO (EL MIRADOR)":                  "MIRADOR",
+		"PJV  MONTEVERDE ALTO\nSECT  RAMIRO QUISPE":          "RAMIRO QUISPE",
+		"COOP VIV  EL VALLE LTDA. 507(3RA ETAPA)":            "",
+		"PJV  VILLA EL SALVADOR\nSECT  SEGUNDO GRUPO  9":     "",
+		"AH  NOVENO SECT-OASIS DE VILLA GRUPO RESIDENCIAL 4": "OASIS VILLA",
+	}
+	for name, want := range cases {
+		var got []string
+		for _, a := range Alt(name) {
+			got = append(got, strings.Join(a, " "))
+		}
+		if strings.Join(got, "|") != want {
+			t.Errorf("Alt(%q) = %q, se esperaba %q", name, strings.Join(got, "|"), want)
+		}
+	}
+	for name, want := range map[string]string{
+		"PLAN INT  PAMPAS DE SAN JUAN PJV LOS OLMOS": "PAMPAS SAN JUAN",
+		"PJV  P.M.V. MONTEVERDE":                     "MONTEVERDE",
+		"AH  EX-FUNDO MONTEVERDE":                    "MONTEVERDE",
+		"AH  MUNI MONTEVERDE":                        "MUNICIPAL MONTEVERDE",
+	} {
+		if got := strings.Join(Main(name), " "); got != want {
+			t.Errorf("Main(%q) = %q, se esperaba %q", name, got, want)
+		}
+	}
+}
+
+func TestGluedMarksAndGroups(t *testing.T) {
+	want := map[string][]string{"S": {"3"}, "G": {"13"}}
+	for _, text := range []string{"SECTOR3GRUPO13", "ST3 GP13", "SCT 3 GR 13", "SC 3 GP 13", "sector 3 grupo13"} {
+		if got := Quals(Words(text)); !reflect.DeepEqual(got, want) {
+			t.Errorf("Quals(%q) = %v, se esperaba %v", text, got, want)
+		}
+	}
+	if got := Quals(Words("SECTOR 6 GRUPO 5A")); !reflect.DeepEqual(got, map[string][]string{"S": {"6"}, "G": {"5A"}}) {
+		t.Errorf("grupo con letra: %v", got)
+	}
+	s := map[string][]string{"S": {"2"}, "G": {"L"}}
+	if !AgreeShared(map[string][]string{"S": {"2"}, "E": {"4"}}, s) || AgreeShared(map[string][]string{"E": {"4"}}, s) ||
+		AgreeShared(map[string][]string{"S": {"3"}}, s) {
+		t.Error("AgreeShared: coincide en lo que comparten, y comparten algo")
+	}
+	if !BlockGroup("L12", s) || BlockGroup("M5", s) || BlockGroup("L", s) {
+		t.Error("BlockGroup: la letra de la manzana es el grupo")
 	}
 }
