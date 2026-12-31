@@ -493,6 +493,7 @@ Los lotes sin datos (unos 27 mil en Ate) tampoco tienen datos en la capa de manz
 - **Lurigancho** (125 direcciones): con la formalización sola, 7 ubicadas; sumando el catastro, 30 (24 %), 93 % a 50 m y 100 % a 100 m.
 - **San Martín de Porres** (413 direcciones): ninguna ubicada. El catastro cubre el sur del distrito y las direcciones de manzana y lote están al norte.
 - **Puente Piedra y Chorrillos** (medidos el 2026-12-31, sumando el catastro a la formalización): no aportan. Puente Piedra trae 6 habilitaciones y 2,632 lotes, y pasa de 34 a 35 ubicadas de 203; Chorrillos trae una sola habilitación con 723 lotes y se queda en 26 de 222. En los dos, la mayoría de las direcciones sin ubicar sigue donde ninguna de las dos capas tiene lotes (106 y 146).
+- **Punta Hermosa** (medido el 2026-12-31): el catastro no se puede usar. Sus 3,018 lotes traen el código de su habilitación, pero la capa de habilitaciones no tiene ninguna de ese distrito, así que no hay nombre con que cruzar el texto. El distrito además pesa poco: 8 direcciones de manzana y lote con GPS oro o plata. Con la formalización (9 pueblos, 2,268 lotes) se ubican 3, las tres por la calle, 2 a 50 m y las 3 a 100 m.
 - Para leer sus nombres, el número de etapa dejó de ser parte del nombre del pueblo ("Los Olmos II Etapa" es Los Olmos, etapa 2).
 
 Trece distritos más el catastro de Lurigancho (`cmd/lotseval -callao`): 698 ubicadas de 2,726 (26 %), 82 % a 50 m y 88 % a 100 m. Sin el catastro, 675.
